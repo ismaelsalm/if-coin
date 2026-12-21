@@ -1,4 +1,4 @@
-# ifcoin Constitution
+# if-coin Constitution
 
 ## Core Principles
 

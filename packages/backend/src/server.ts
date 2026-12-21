@@ -12,7 +12,7 @@ async function main() {
   let repo;
 
   if (useMemory) {
-    console.log('Starting ifcoin backend in in-memory mode (--memory).');
+    console.log('Starting if-coin backend in in-memory mode (--memory).');
     repo = new MemoryIfcoinRepository(true);
   } else {
     const databaseUrl =

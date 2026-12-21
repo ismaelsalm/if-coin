@@ -62,7 +62,7 @@ function getWorkspaceHeader(req: FastifyRequest): string | null {
 
 export function registerApiRoutes(app: FastifyInstance, repo: IfcoinRepository) {
   app.get('/api/v1/health', async () => {
-    return { status: 'ok', app: 'ifcoin' };
+    return { status: 'ok', app: 'if-coin' };
   });
 
   app.get('/api/v1/me', async () => {

@@ -84,7 +84,7 @@ async function seed() {
       balanceCents: 2400000,
     });
 
-    console.log('Seed completed for ifcoin.');
+    console.log('Seed completed for if-coin.');
   } finally {
     await pool.end();
   }

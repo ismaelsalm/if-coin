@@ -1,4 +1,4 @@
-# Technical Implementation Plan: ifcoin — Milestone 1 - Core Foundation & UI Shell
+# Technical Implementation Plan: if-coin — Milestone 1 - Core Foundation & UI Shell
 
 **Spec Reference:** [`specs/001-core-foundation/spec.md`](file:///c:/Projetos/me-accountant/specs/001-core-foundation/spec.md)  
 **Status:** `READY FOR REVIEW`  
@@ -11,7 +11,7 @@
 We will use a clean, lightweight monorepo structure with standard npm/pnpm workspaces:
 
 ```
-ifcoin/
+if-coin/
 ├── docker-compose.yml              # Local Postgres + Backend + Frontend containers
 ├── design/                         # Google Stitch export (design.md + screens/*.html)
 ├── .env.example

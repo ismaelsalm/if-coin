@@ -8,7 +8,7 @@
 ---
 
 ## 1. Executive Summary & Problem Statement
-Part 1 established workspaces, physical accounts, virtual envelopes, and balance reconciliation. To become a daily-driver personal accountant, **ifcoin** needs:
+Part 1 established workspaces, physical accounts, virtual envelopes, and balance reconciliation. To become a daily-driver personal accountant, **if-coin** needs:
 1. **Zero-friction transaction entry:** A high-density spreadsheet grid, a `⌘K` CLI bar (`100x3 Cooper @cartao #supermercado`), and an advanced modal.
 2. **Installment awareness:** Purchases split across months (e.g., `10x`) must be grouped under a parent plan and mapped to credit card billing cycles.
 3. **Category Memory & Smart Prediction:** Automatically suggest categories from past payee rules and a lightweight local statistical classifier trained on the user's ledger.

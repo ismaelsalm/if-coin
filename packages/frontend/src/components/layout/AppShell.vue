@@ -38,7 +38,7 @@ const navItems = [
 
 const pageTitle = computed(() => {
   const match = navItems.find((item) => item.to === route.path);
-  return match?.label ?? 'ifcoin';
+  return match?.label ?? 'if-coin';
 });
 
 function workspaceTypeLabel(isShared: boolean, name: string) {
@@ -99,7 +99,7 @@ onUnmounted(() => {
           <span
             class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight"
           >
-            ifcoin
+            if-coin
           </span>
         </div>
 

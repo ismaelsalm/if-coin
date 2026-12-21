@@ -1,7 +1,7 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: ifcoin-db
+    container_name: if-coin-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-ifcoin}
@@ -10,7 +10,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - ifcoin_pgdata:/var/lib/postgresql/data
+      - if-coin_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ifcoin} -d ${POSTGRES_DB:-ifcoin}"]
       interval: 5s
@@ -21,7 +21,7 @@ services:
     build:
       context: .
       dockerfile: packages/backend/Dockerfile
-    container_name: ifcoin-backend
+    container_name: if-coin-backend
     restart: unless-stopped
     depends_on:
       db:
@@ -38,7 +38,7 @@ services:
     build:
       context: .
       dockerfile: packages/frontend/Dockerfile
-    container_name: ifcoin-frontend
+    container_name: if-coin-frontend
     restart: unless-stopped
     depends_on:
       - backend
@@ -46,4 +46,4 @@ services:
       - "3000:80"
 
 volumes:
-  ifcoin_pgdata:
+  if-coin_pgdata:
