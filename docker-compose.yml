@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ifcoin-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ifcoin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ifcoin_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ifcoin}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ifcoin_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ifcoin} -d ${POSTGRES_DB:-ifcoin}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: packages/backend/Dockerfile
+    container_name: ifcoin-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ifcoin}:${POSTGRES_PASSWORD:-ifcoin_dev_password}@db:5432/${POSTGRES_DB:-ifcoin}
+    ports:
+      - "3001:3001"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: packages/frontend/Dockerfile
+    container_name: ifcoin-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  ifcoin_pgdata:

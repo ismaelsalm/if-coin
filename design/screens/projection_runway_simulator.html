@@ -1,0 +1,563 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ifcoin — Projeção e Simulador de Autonomia</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006948',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D1FAE5',
+        'light-on-primary-container': '#065F46',
+        'light-secondary': '#3E6753',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#C0EDD3',
+        'light-on-secondary-container': '#446D58',
+        'light-tertiary': '#9B3E3B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFE4E6',
+        'light-on-tertiary-container': '#9F1239',
+        'light-error': '#BE123C',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFE4E6',
+        'light-on-error-container': '#9F1239',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#92400E',
+        'light-background': '#FAFAFA',
+        'light-on-background': '#09090B',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F4F4F5',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F4F5',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-high': '#E4E4E7',
+        'light-surface-container-highest': '#D4D4D8',
+        'light-on-surface': '#09090B',
+        'light-surface-variant': '#F4F4F5',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E4E4E7',
+        'dark-primary': '#34D399',
+        'dark-on-primary': '#022C22',
+        'dark-primary-container': '#064E3B',
+        'dark-on-primary-container': '#6EE7B7',
+        'dark-secondary': '#A4D0B8',
+        'dark-on-secondary': '#0C3726',
+        'dark-secondary-container': '#28513E',
+        'dark-on-secondary-container': '#97C2AA',
+        'dark-tertiary': '#FB7185',
+        'dark-on-tertiary': '#4C0519',
+        'dark-tertiary-container': '#4C0519',
+        'dark-on-tertiary-container': '#FDA4AF',
+        'dark-error': '#FB7185',
+        'dark-on-error': '#4C0519',
+        'dark-error-container': '#4C0519',
+        'dark-on-error-container': '#FDA4AF',
+        'dark-warning': '#FBBF24',
+        'dark-on-warning': '#451A03',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-background': '#09090B',
+        'dark-on-background': '#FAFAFA',
+        'dark-surface': '#09090B',
+        'dark-surface-dim': '#09090B',
+        'dark-surface-bright': '#27272A',
+        'dark-surface-container-lowest': '#09090B',
+        'dark-surface-container-low': '#111114',
+        'dark-surface-container': '#18181B',
+        'dark-surface-container-high': '#27272A',
+        'dark-surface-container-highest': '#3F3F46',
+        'dark-on-surface': '#FAFAFA',
+        'dark-surface-variant': '#27272A',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#71717A',
+        'dark-outline-variant': '#27272A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '400' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased selection:bg-light-primary-container dark:selection:bg-dark-primary-container selection:text-light-on-primary-container dark:selection:text-dark-on-primary-container">
+
+  <div class="min-h-[1024px] flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Barra Lateral Fixa (240px = w-60) -->
+    <aside class="w-60 shrink-0 min-h-[1024px] border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <!-- Marca (sem ícone antes do nome) -->
+        <div class="h-14 px-gutter-lg flex items-center border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">ifcoin</span>
+        </div>
+
+        <!-- Seletor de Espaço de Trabalho -->
+        <div class="p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant relative">
+          <button id="workspace-switcher-btn" type="button" aria-haspopup="listbox" aria-expanded="false" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-left transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <div class="flex flex-col min-w-0">
+              <span id="workspace-current-name" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">Minhas Finanças</span>
+              <span id="workspace-current-type" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pessoal</span>
+            </div>
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">unfold_more</span>
+          </button>
+
+          <div id="workspace-dropdown" role="listbox" aria-label="Selecionar espaço de trabalho" class="hidden absolute left-gutter-md right-gutter-md top-full mt-gutter-xs z-30 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-xs shadow-lg">
+            <button type="button" role="option" aria-selected="true" data-workspace-name="Minhas Finanças" data-workspace-type="Pessoal" class="workspace-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm text-left bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Minhas Finanças</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pessoal</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary workspace-check" aria-hidden="true">check</span>
+            </button>
+
+            <button type="button" role="option" aria-selected="false" data-workspace-name="Apartamento" data-workspace-type="Compartilhado" class="workspace-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm text-left text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Apartamento</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Compartilhado</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary workspace-check hidden" aria-hidden="true">check</span>
+            </button>
+
+            <button type="button" role="option" aria-selected="false" data-workspace-name="Venture" data-workspace-type="Empresarial" class="workspace-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm text-left text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Venture</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Empresarial</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary workspace-check hidden" aria-hidden="true">check</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Navegação Principal -->
+        <nav aria-label="Navegação principal" class="p-gutter-md flex flex-col gap-gutter-xs">
+          <a href="../dashboard/MeAccountantDashboard.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Painel</span>
+          </a>
+          <a href="../accounts/MeAccountantAccounts.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">account_balance</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Contas</span>
+          </a>
+          <a href="../ledger/MeAccountantLedger.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">table_chart</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Livro-Razão (Planilha)</span>
+          </a>
+          <a href="#orcamentos" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">savings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Orçamentos e Envelopes</span>
+          </a>
+          <a href="#projecao" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">trending_up</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Projeção</span>
+          </a>
+          <a href="#inventario" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">inventory_2</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Inventário</span>
+          </a>
+          <a href="#configuracoes" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Configurações</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Rodapé da Barra Lateral -->
+      <div class="p-gutter-lg border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+        <div class="flex items-center gap-gutter-sm">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Razão sincronizado" class="inline-block w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">BRL • Partida dobrada</span>
+        </div>
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Dez 2026</span>
+      </div>
+    </aside>
+
+    <!-- Coluna Principal -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Barra Superior -->
+      <header class="h-14 sticky top-0 z-20 px-gutter-xl border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface grid grid-cols-12 items-center gap-gutter-lg">
+        <div class="col-span-3 flex items-center gap-gutter-sm">
+          <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Projeção</h1>
+        </div>
+
+        <div class="col-span-6 flex justify-center">
+          <form id="quick-add-form" class="w-full max-w-xl relative flex items-center">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-gutter-md pointer-events-none" aria-hidden="true">terminal</span>
+            <input id="quick-command-input" type="text" aria-label="Comando de entrada rápida" placeholder="Entrada rápida: 100x3 Cooper @cartao #supermercado  (Cmd+K)" class="w-full h-9 pl-9 pr-14 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-mono text-mono-sm focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary transition-colors duration-state-change ease-state-change">
+            <kbd class="absolute right-gutter-sm px-gutter-xs py-0.5 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono text-mono-sm pointer-events-none">⌘K</kbd>
+          </form>
+        </div>
+
+        <div class="col-span-3 flex items-center justify-end gap-gutter-sm">
+          <span id="header-workspace-badge" data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">
+            <span class="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary" aria-hidden="true"></span>
+            <span id="header-workspace-label" data-design-text-token="label-sm">Minhas Finanças (Pessoal)</span>
+          </span>
+
+          <button id="theme-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Alternar modo claro ou escuro" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">dark_mode</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Conteúdo Principal: Simulador de Projeção e Autonomia -->
+      <main class="flex-1 p-gutter-xl max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+
+        <!-- 1. Controles de Cenário ("Simulador E Se...") -->
+        <section aria-labelledby="simulator-heading" class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg flex flex-col gap-gutter-lg">
+          <header class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">tune</span>
+              <h2 id="simulator-heading" data-design-text-token="headline-sm" class="font-body text-headline-sm text-light-on-surface dark:text-dark-on-surface">Simulador de Cenários (E Se...)</h2>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <label for="scenario-preset" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Salvar Cenário</label>
+              <select id="scenario-preset" class="h-8 pl-gutter-md pr-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-md focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-1 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <option value="baseline">Cenário Base</option>
+                <option value="spend-400" selected>Gasto +400/mês</option>
+                <option value="buy-car">Comprar Carro</option>
+              </select>
+            </div>
+          </header>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg">
+            <!-- Controle 1: Caixa Inicial -->
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between gap-gutter-xs">
+                <label for="sim-starting-cash" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Caixa Inicial</label>
+                <label class="inline-flex items-center gap-1 cursor-pointer">
+                  <input type="checkbox" checked class="w-3.5 h-3.5 rounded-sm border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary focus:ring-light-primary dark:focus:ring-dark-primary">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary dark:text-dark-primary">Sincronizar Contas</span>
+                </label>
+              </div>
+              <input id="sim-starting-cash" type="text" value="R$ 50.000,00" class="h-9 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-mono text-body-md tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-1 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            </div>
+
+            <!-- Controle 2: Receita Mensal Planejada -->
+            <div class="flex flex-col gap-gutter-xs">
+              <label for="sim-earnings" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Receita Mensal Planejada</label>
+              <div class="grid grid-cols-2 gap-gutter-xs">
+                <input id="sim-earnings" type="text" value="R$ 500,00" aria-label="Receita mensal planejada" class="h-9 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary font-mono text-body-sm tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-1 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <input id="sim-earnings-delta" type="text" value="+R$ 0" aria-label="Ajuste delta de receita" class="h-9 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono text-body-sm tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-1 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              </div>
+            </div>
+
+            <!-- Controle 3: Gasto Mensal Planejado -->
+            <div class="flex flex-col gap-gutter-xs">
+              <label for="sim-spending" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Gasto Mensal Planejado</label>
+              <div class="grid grid-cols-2 gap-gutter-xs">
+                <input id="sim-spending" type="text" value="R$ 2.000,00" aria-label="Gasto mensal planejado" class="h-9 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-mono text-body-sm tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-1 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <input id="sim-spending-delta" type="text" value="+R$ 400,00" aria-label="Ajuste delta de gasto" class="h-9 px-gutter-sm rounded border border-light-error dark:border-dark-error bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-mono text-body-sm tabular-nums focus:outline-none focus:border-light-error dark:focus:border-dark-error focus-visible:ring-1 focus-visible:ring-light-error dark:focus-visible:ring-dark-error">
+              </div>
+            </div>
+
+            <!-- Controle 4: Despesa Pontual / Choque -->
+            <div class="flex flex-col gap-gutter-xs">
+              <label for="sim-shock" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Despesa Pontual / Choque</label>
+              <div class="grid grid-cols-2 gap-gutter-xs">
+                <input id="sim-shock" type="text" value="R$ 0,00" aria-label="Valor da despesa pontual" class="h-9 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-mono text-body-sm tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-1 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <select aria-label="Mês da despesa pontual" class="h-9 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-mono text-body-sm focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-1 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <option value="2027-01" selected>Jan 2027</option>
+                  <option value="2027-06">Jun 2027</option>
+                  <option value="2027-12">Dez 2027</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Banner de Resultado da Autonomia -->
+        <section aria-label="Resultado da Autonomia" class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-xl py-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+          <div class="flex flex-wrap items-center gap-gutter-xl">
+            <div class="flex flex-col gap-0.5">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Autonomia Projetada</span>
+              <span data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">Autonomia: 26 Meses</span>
+            </div>
+
+            <div class="h-8 w-px bg-light-outline-variant dark:bg-dark-outline-variant hidden sm:block" aria-hidden="true"></div>
+
+            <div class="flex flex-col gap-0.5">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Cruzamento do Zero</span>
+              <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-error dark:text-dark-error tabular-nums">Fica no Vermelho em: Fev 2029</span>
+            </div>
+          </div>
+
+          <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-mono text-label-md tabular-nums">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">trending_down</span>
+            <span data-design-text-token="label-md">-7 meses vs Base</span>
+          </span>
+        </section>
+
+        <!-- 3. Gráfico SVG Minimalista de Projeção -->
+        <section aria-labelledby="chart-heading" class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-md">
+            <div>
+              <h2 id="chart-heading" data-design-text-token="headline-sm" class="font-body text-headline-sm text-light-on-surface dark:text-dark-on-surface">Trajetória de Saldo (Dez 2026 – Fev 2029)</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Queima líquida de -R$ 1.900,00/mês com linha limite vermelha em R$ 0,00</p>
+            </div>
+            <div class="flex items-center gap-gutter-lg">
+              <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-light-primary dark:text-dark-primary">
+                <span class="w-2.5 h-0.5 bg-light-primary dark:bg-dark-primary inline-block" aria-hidden="true"></span>
+                <span data-design-text-token="mono-sm">Saldo Projetado</span>
+              </span>
+              <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-light-error dark:text-dark-error">
+                <span class="w-2.5 h-0.5 bg-light-error dark:bg-dark-error inline-block" aria-hidden="true"></span>
+                <span data-design-text-token="mono-sm">Limite R$ 0</span>
+              </span>
+            </div>
+          </header>
+
+          <div class="w-full overflow-hidden">
+            <svg viewBox="0 0 1000 220" class="w-full h-52 overflow-visible" role="img" aria-label="Projeção de saldo descendo de R$ 50.000,00 em Dez 2026 até -R$ 700,00 em Fev 2029">
+              <defs>
+                <linearGradient id="projAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="currentColor" stop-opacity="0.22"></stop>
+                  <stop offset="85%" stop-color="currentColor" stop-opacity="0.02"></stop>
+                  <stop offset="100%" stop-color="currentColor" stop-opacity="0"></stop>
+                </linearGradient>
+              </defs>
+
+              <line x1="60" y1="20" x2="980" y2="20" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" class="text-light-outline-variant dark:text-dark-outline-variant"></line>
+              <line x1="60" y1="100" x2="980" y2="100" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" class="text-light-outline-variant dark:text-dark-outline-variant"></line>
+              <line x1="60" y1="180" x2="980" y2="180" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4" class="text-light-error dark:text-dark-error"></line>
+
+              <text x="50" y="24" text-anchor="end" fill="currentColor" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">R$ 50k</text>
+              <text x="50" y="104" text-anchor="end" fill="currentColor" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">R$ 25k</text>
+              <text x="50" y="184" text-anchor="end" fill="currentColor" class="font-mono text-mono-sm text-light-error dark:text-dark-error">R$ 0</text>
+
+              <polygon points="60,20 237,50 414,80 591,111 768,141 945,171 980,182 980,180 60,180" fill="url(#projAreaGrad)" class="text-light-primary dark:text-dark-primary"></polygon>
+              <polyline fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" points="60,20 237,50 414,80 591,111 768,141 945,171 980,182" class="text-light-primary dark:text-dark-primary"></polyline>
+
+              <circle cx="60" cy="20" r="3.5" fill="currentColor" class="text-light-primary dark:text-dark-primary"></circle>
+              <circle cx="414" cy="80" r="3.5" fill="currentColor" class="text-light-primary dark:text-dark-primary"></circle>
+              <circle cx="768" cy="141" r="3.5" fill="currentColor" class="text-light-primary dark:text-dark-primary"></circle>
+              <circle cx="980" cy="182" r="4.5" fill="currentColor" class="text-light-error dark:text-dark-error"></circle>
+
+              <text x="60" y="206" text-anchor="start" fill="currentColor" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Dez 2026</text>
+              <text x="237" y="206" text-anchor="middle" fill="currentColor" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Mai 2027</text>
+              <text x="414" y="206" text-anchor="middle" fill="currentColor" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Out 2027</text>
+              <text x="591" y="206" text-anchor="middle" fill="currentColor" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Mar 2028</text>
+              <text x="768" y="206" text-anchor="middle" fill="currentColor" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ago 2028</text>
+              <text x="980" y="206" text-anchor="end" fill="currentColor" class="font-mono text-mono-sm text-light-error dark:text-dark-error">Fev 2029 (-R$ 700)</text>
+            </svg>
+          </div>
+        </section>
+
+        <!-- 4. Tabela Editável Mês a Mês -->
+        <section aria-labelledby="report-table-heading" class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex flex-col">
+          <header class="px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+            <div>
+              <h2 id="report-table-heading" data-design-text-token="headline-sm" class="font-body text-headline-sm text-light-on-surface dark:text-dark-on-surface">Relatório de Projeção Mês a Mês</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Clique em qualquer célula para editar os valores mensais diretamente</p>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Edição inline</span>
+          </header>
+
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-left">
+              <thead>
+                <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <th scope="col" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Mês</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider text-right">Saldo Inicial</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider text-right">+Receitas</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider text-right">-Gasto Planejado</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider text-right">-Parcelas</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider text-right">-Simulação</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider text-right">Saldo Final</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                  <td class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">Dez 2026</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-surface dark:text-dark-on-surface tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">R$ 50.000,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-primary dark:text-dark-primary tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">+R$ 500,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-error dark:text-dark-error tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 2.000,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 250,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-error dark:text-dark-error tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 400,00</td>
+                  <td class="px-gutter-md py-gutter-sm font-mono text-label-md text-right text-light-primary dark:text-dark-primary tabular-nums">R$ 47.850,00</td>
+                </tr>
+
+                <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                  <td class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">Jan 2027</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-surface dark:text-dark-on-surface tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">R$ 47.850,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-primary dark:text-dark-primary tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">+R$ 500,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-error dark:text-dark-error tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 2.000,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 250,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-error dark:text-dark-error tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 400,00</td>
+                  <td class="px-gutter-md py-gutter-sm font-mono text-label-md text-right text-light-primary dark:text-dark-primary tabular-nums">R$ 45.700,00</td>
+                </tr>
+
+                <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                  <td class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">Jan 2029</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-surface dark:text-dark-on-surface tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">R$ 3.100,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-primary dark:text-dark-primary tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">+R$ 500,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-error dark:text-dark-error tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 2.000,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">R$ 0,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-error dark:text-dark-error tabular-nums focus:outline-none focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high">-R$ 400,00</td>
+                  <td class="px-gutter-md py-gutter-sm font-mono text-label-md text-right text-light-on-surface dark:text-dark-on-surface tabular-nums">R$ 1.200,00</td>
+                </tr>
+
+                <!-- Linha Final: Fev 2029 (Destacada em vermelho com badge VERMELHO) -->
+                <tr class="bg-light-error-container dark:bg-dark-error-container">
+                  <td class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-error-container dark:text-dark-on-error-container">
+                    <div class="flex items-center gap-gutter-sm">
+                      <span data-design-text-token="mono-sm">Fev 2029</span>
+                      <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center px-gutter-xs py-0.5 rounded-sm bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-mono text-mono-sm">
+                        <span data-design-text-token="mono-sm">VERMELHO</span>
+                      </span>
+                    </div>
+                  </td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-error-container dark:text-dark-on-error-container tabular-nums focus:outline-none">R$ 1.200,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-error-container dark:text-dark-on-error-container tabular-nums focus:outline-none">+R$ 500,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-error-container dark:text-dark-on-error-container tabular-nums focus:outline-none">-R$ 2.000,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-error-container dark:text-dark-on-error-container tabular-nums focus:outline-none">R$ 0,00</td>
+                  <td contenteditable="true" class="px-gutter-md py-gutter-sm border-r border-light-outline-variant dark:border-dark-outline-variant font-mono text-body-sm text-right text-light-on-error-container dark:text-dark-on-error-container tabular-nums focus:outline-none">-R$ 400,00</td>
+                  <td class="px-gutter-md py-gutter-sm font-mono text-label-md text-right text-light-on-error-container dark:text-dark-on-error-container tabular-nums">-R$ 700,00</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const htmlEl = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+
+      if (themeBtn && themeIcon) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = htmlEl.classList.toggle('dark');
+          themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        });
+      }
+
+      const switcherBtn = document.getElementById('workspace-switcher-btn');
+      const dropdown = document.getElementById('workspace-dropdown');
+      const currentNameEl = document.getElementById('workspace-current-name');
+      const currentTypeEl = document.getElementById('workspace-current-type');
+      const headerLabelEl = document.getElementById('header-workspace-label');
+      const options = document.querySelectorAll('.workspace-option');
+
+      if (switcherBtn && dropdown) {
+        switcherBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isHidden = dropdown.classList.toggle('hidden');
+          switcherBtn.setAttribute('aria-expanded', String(!isHidden));
+        });
+
+        options.forEach((opt) => {
+          opt.addEventListener('click', () => {
+            const name = opt.getAttribute('data-workspace-name');
+            const type = opt.getAttribute('data-workspace-type');
+            if (currentNameEl) currentNameEl.textContent = name;
+            if (currentTypeEl) currentTypeEl.textContent = type;
+            if (headerLabelEl) headerLabelEl.textContent = `${name} (${type})`;
+
+            options.forEach((o) => {
+              o.setAttribute('aria-selected', 'false');
+              o.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high');
+              const chk = o.querySelector('.workspace-check');
+              if (chk) chk.classList.add('hidden');
+            });
+
+            opt.setAttribute('aria-selected', 'true');
+            opt.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high');
+            const activeChk = opt.querySelector('.workspace-check');
+            if (activeChk) activeChk.classList.remove('hidden');
+
+            dropdown.classList.add('hidden');
+            switcherBtn.setAttribute('aria-expanded', 'false');
+          });
+        });
+
+        document.addEventListener('click', () => {
+          if (!dropdown.classList.contains('hidden')) {
+            dropdown.classList.add('hidden');
+            switcherBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      const cmdInput = document.getElementById('quick-command-input');
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (cmdInput) cmdInput.focus();
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

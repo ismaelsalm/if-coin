@@ -1,0 +1,652 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ifcoin — Contas e Conciliação</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#006948',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D1FAE5',
+        'light-on-primary-container': '#065F46',
+        'light-secondary': '#3E6753',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#C0EDD3',
+        'light-on-secondary-container': '#446D58',
+        'light-tertiary': '#9B3E3B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFE4E6',
+        'light-on-tertiary-container': '#9F1239',
+        'light-error': '#BE123C',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFE4E6',
+        'light-on-error-container': '#9F1239',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#92400E',
+        'light-background': '#FAFAFA',
+        'light-on-background': '#09090B',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F4F4F5',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F4F5',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-high': '#E4E4E7',
+        'light-surface-container-highest': '#D4D4D8',
+        'light-on-surface': '#09090B',
+        'light-surface-variant': '#F4F4F5',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E4E4E7',
+        'dark-primary': '#34D399',
+        'dark-on-primary': '#022C22',
+        'dark-primary-container': '#064E3B',
+        'dark-on-primary-container': '#6EE7B7',
+        'dark-secondary': '#A4D0B8',
+        'dark-on-secondary': '#0C3726',
+        'dark-secondary-container': '#28513E',
+        'dark-on-secondary-container': '#97C2AA',
+        'dark-tertiary': '#FB7185',
+        'dark-on-tertiary': '#4C0519',
+        'dark-tertiary-container': '#4C0519',
+        'dark-on-tertiary-container': '#FDA4AF',
+        'dark-error': '#FB7185',
+        'dark-on-error': '#4C0519',
+        'dark-error-container': '#4C0519',
+        'dark-on-error-container': '#FDA4AF',
+        'dark-warning': '#FBBF24',
+        'dark-on-warning': '#451A03',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-background': '#09090B',
+        'dark-on-background': '#FAFAFA',
+        'dark-surface': '#09090B',
+        'dark-surface-dim': '#09090B',
+        'dark-surface-bright': '#27272A',
+        'dark-surface-container-lowest': '#09090B',
+        'dark-surface-container-low': '#111114',
+        'dark-surface-container': '#18181B',
+        'dark-surface-container-high': '#27272A',
+        'dark-surface-container-highest': '#3F3F46',
+        'dark-on-surface': '#FAFAFA',
+        'dark-surface-variant': '#27272A',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#71717A',
+        'dark-outline-variant': '#27272A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '400' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased selection:bg-light-primary-container dark:selection:bg-dark-primary-container selection:text-light-on-primary-container dark:selection:text-dark-on-primary-container">
+
+  <div class="min-h-[1024px] flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Barra Lateral Fixa (240px = w-60) -->
+    <aside class="w-60 shrink-0 min-h-[1024px] border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <!-- Marca (sem ícone antes do nome) -->
+        <div class="h-14 px-gutter-lg flex items-center border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">ifcoin</span>
+        </div>
+
+        <!-- Seletor de Espaço de Trabalho -->
+        <div class="p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant relative">
+          <button id="workspace-switcher-btn" type="button" aria-haspopup="listbox" aria-expanded="false" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-left transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <div class="flex flex-col min-w-0">
+              <span id="workspace-current-name" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">Minhas Finanças</span>
+              <span id="workspace-current-type" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pessoal</span>
+            </div>
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">unfold_more</span>
+          </button>
+
+          <div id="workspace-dropdown" role="listbox" aria-label="Selecionar espaço de trabalho" class="hidden absolute left-gutter-md right-gutter-md top-full mt-gutter-xs z-30 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-xs shadow-lg">
+            <button type="button" role="option" aria-selected="true" data-workspace-name="Minhas Finanças" data-workspace-type="Pessoal" class="workspace-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm text-left bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Minhas Finanças</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pessoal</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary workspace-check" aria-hidden="true">check</span>
+            </button>
+
+            <button type="button" role="option" aria-selected="false" data-workspace-name="Apartamento" data-workspace-type="Compartilhado" class="workspace-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm text-left text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Apartamento</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Compartilhado</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary workspace-check hidden" aria-hidden="true">check</span>
+            </button>
+
+            <button type="button" role="option" aria-selected="false" data-workspace-name="Venture" data-workspace-type="Empresarial" class="workspace-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm text-left text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Venture</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Empresarial</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary workspace-check hidden" aria-hidden="true">check</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Navegação Principal -->
+        <nav aria-label="Navegação principal" class="p-gutter-md flex flex-col gap-gutter-xs">
+          <a href="../dashboard/MeAccountantDashboard.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Painel</span>
+          </a>
+          <a href="#contas" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">account_balance</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Contas</span>
+          </a>
+          <a href="../ledger/MeAccountantLedger.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">table_chart</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Livro-Razão (Planilha)</span>
+          </a>
+          <a href="#orcamentos" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">savings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Orçamentos e Envelopes</span>
+          </a>
+          <a href="../projection/MeAccountantProjection.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">trending_up</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Projeção</span>
+          </a>
+          <a href="#inventario" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">inventory_2</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Inventário</span>
+          </a>
+          <a href="#configuracoes" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Configurações</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Rodapé da Barra Lateral -->
+      <div class="p-gutter-lg border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+        <div class="flex items-center gap-gutter-sm">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Razão sincronizado" class="inline-block w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">BRL • Partida dobrada</span>
+        </div>
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Dez 2026</span>
+      </div>
+    </aside>
+
+    <!-- Coluna Principal -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Barra Superior -->
+      <header class="h-14 sticky top-0 z-20 px-gutter-xl border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface grid grid-cols-12 items-center gap-gutter-lg">
+        <div class="col-span-3 flex items-center gap-gutter-sm">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Contas</span>
+        </div>
+
+        <div class="col-span-6 flex justify-center">
+          <form id="quick-add-form" class="w-full max-w-xl relative flex items-center">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-gutter-md pointer-events-none" aria-hidden="true">terminal</span>
+            <input id="quick-command-input" type="text" aria-label="Comando de entrada rápida" placeholder="Entrada rápida: 100x3 Cooper @cartao #supermercado  (Cmd+K)" class="w-full h-9 pl-9 pr-14 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant font-mono text-mono-sm focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary transition-colors duration-state-change ease-state-change">
+            <kbd class="absolute right-gutter-sm px-gutter-xs py-0.5 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono text-mono-sm pointer-events-none">⌘K</kbd>
+          </form>
+        </div>
+
+        <div class="col-span-3 flex items-center justify-end gap-gutter-sm">
+          <span id="header-workspace-badge" data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">
+            <span class="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary" aria-hidden="true"></span>
+            <span id="header-workspace-label" data-design-text-token="label-sm">Minhas Finanças (Pessoal)</span>
+          </span>
+
+          <button id="theme-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Alternar modo claro ou escuro" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">dark_mode</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Conteúdo Principal: Contas e Conciliação -->
+      <main class="flex-1 p-gutter-xl max-w-7xl w-full mx-auto flex flex-col gap-section">
+
+        <!-- Cabeçalho da Página -->
+        <div class="flex items-center justify-between gap-gutter-lg pb-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Contas</h1>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Concilie extratos bancários com seu livro-razão de partidas dobradas e gerencie delegações entre espaços.</p>
+          </div>
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Nova Conta</span>
+          </button>
+        </div>
+
+        <!-- Grupo 1: Conta Corrente e Dinheiro -->
+        <section aria-labelledby="checking-heading" class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 id="checking-heading" data-design-text-token="headline-sm" class="font-body text-headline-sm text-light-on-surface dark:text-dark-on-surface">Conta Corrente e Dinheiro</h2>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">3 contas</span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">Total: R$ 11.920,00</span>
+          </div>
+
+          <div class="flex flex-col gap-gutter-md">
+
+            <!-- Conta 1: Nubank Corrente COM Painel de Conferência de Saldo Expandido -->
+            <article class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+              <div class="p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <div class="w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-title-md text-light-on-surface dark:text-dark-on-surface" aria-hidden="true">account_balance</span>
+                  </div>
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <div class="flex items-center gap-gutter-sm flex-wrap">
+                      <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nubank Corrente</h3>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">(Ismael)</span>
+                      <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-mono text-mono-sm tabular-nums">
+                        <span class="material-symbols-outlined text-label-md" aria-hidden="true">warning</span>
+                        <span data-design-text-token="mono-sm">Não conciliado</span>
+                      </span>
+                    </div>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Conta Corrente • Ag 0001 • Cc 48291-0</p>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-gutter-lg">
+                  <div class="flex flex-col items-end">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo Esperado no Razão</span>
+                    <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums">R$ 1.500,00</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Painel Inline: Conferência de Saldo -->
+              <div class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-lg">
+                <div class="flex items-center justify-between gap-gutter-md">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md text-light-warning dark:text-dark-warning" aria-hidden="true">fact_check</span>
+                    <h4 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Conferência de Saldo</h4>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Última verificação há 4 dias</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-end">
+                  <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-md flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo Esperado no Razão</span>
+                    <span id="expected-balance-display" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">R$ 1.500,00</span>
+                  </div>
+
+                  <div class="flex flex-col gap-gutter-xs">
+                    <label for="real-bank-balance" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Saldo Real no Banco</label>
+                    <input id="real-bank-balance" type="text" value="R$ 1.420,50" class="w-full h-10 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-mono text-label-lg tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+                  </div>
+
+                  <div class="rounded border border-light-error dark:border-dark-error bg-light-error-container dark:bg-dark-error-container p-gutter-md flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-error-container dark:text-dark-on-error-container">Diferença (Dif)</span>
+                    <span id="diff-readout" data-design-text-token="title-md" class="font-mono text-title-md text-light-on-error-container dark:text-dark-on-error-container tabular-nums">- R$ 79,50 (Despesa ausente)</span>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-gutter-md pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+                  <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">flag</span>
+                    <span data-design-text-token="label-lg">Manter Sinalizado e Investigar</span>
+                  </button>
+
+                  <button data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded border border-light-error dark:border-dark-error bg-transparent text-light-error dark:text-dark-error font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_fix_high</span>
+                    <span data-design-text-token="label-lg">Criar Lançamento de Ajuste</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Conta 2: Nubank Caixinha Apartamento -->
+            <article class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <div class="w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">savings</span>
+                </div>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <div class="flex items-center gap-gutter-sm flex-wrap">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nubank Caixinha Apartamento</h3>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">(Ismael)</span>
+                    <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">
+                      <span class="material-symbols-outlined text-label-md" aria-hidden="true">share</span>
+                      <span data-design-text-token="label-sm">Delegado para: Apartamento</span>
+                    </span>
+                  </div>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Caixinha Reserva • 100% CDI • Compartilhada entre espaços</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-gutter-lg">
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span data-design-text-token="label-sm">Conciliado</span>
+                </span>
+                <div class="flex flex-col items-end">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo Esperado no Razão</span>
+                  <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums">R$ 10.000,00</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Conta 3: Carteira -->
+            <article class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <div class="w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-title-md text-light-on-surface dark:text-dark-on-surface" aria-hidden="true">payments</span>
+                </div>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <div class="flex items-center gap-gutter-sm flex-wrap">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Carteira (Dinheiro em Espécie)</h3>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">(Ismael)</span>
+                  </div>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Dinheiro físico • Verificado hoje</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-gutter-lg">
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span data-design-text-token="label-sm">Conciliado</span>
+                </span>
+                <div class="flex flex-col items-end">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo Esperado no Razão</span>
+                  <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums">R$ 420,00</span>
+                </div>
+              </div>
+            </article>
+
+          </div>
+        </section>
+
+        <!-- Grupo 2: Cartões de Crédito -->
+        <section aria-labelledby="cards-heading" class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 id="cards-heading" data-design-text-token="headline-sm" class="font-body text-headline-sm text-light-on-surface dark:text-dark-on-surface">Cartões de Crédito</h2>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2 cartões ativos</span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums">Dívida Total: -R$ 2.150,00</span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-stretch">
+            <!-- Cartão 1: Nubank Cartão Ultravioleta -->
+            <article class="h-full rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg flex flex-col justify-between gap-gutter-lg">
+              <div class="flex items-start justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <div class="w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-title-md text-light-error dark:text-dark-error" aria-hidden="true">credit_card</span>
+                  </div>
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <div class="flex items-center gap-gutter-sm flex-wrap">
+                      <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nubank Cartão Ultravioleta</h3>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">(Ismael)</span>
+                    </div>
+                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Fechamento dia 25 • Vencimento dia 05</p>
+                  </div>
+                </div>
+                <div class="flex flex-col items-end shrink-0">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Fatura Aberta</span>
+                  <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-error dark:text-dark-error tabular-nums">-R$ 2.150,00</span>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Limite Utilizado</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">R$ 2.150,00 / R$ 15.000,00 (14%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-light-error dark:bg-dark-error w-1/6" role="progressbar" aria-valuenow="14" aria-valuemin="0" aria-valuemax="100" aria-label="Limite utilizado Ultravioleta"></div>
+                </div>
+              </div>
+
+              <footer class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span data-design-text-token="label-sm">Conciliado</span>
+                </span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Disponível: R$ 12.850,00</span>
+              </footer>
+            </article>
+
+            <!-- Cartão 2: Banco Inter Black -->
+            <article class="h-full rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg flex flex-col justify-between gap-gutter-lg">
+              <div class="flex items-start justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <div class="w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-title-md text-light-on-surface dark:text-dark-on-surface" aria-hidden="true">credit_card</span>
+                  </div>
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <div class="flex items-center gap-gutter-sm flex-wrap">
+                      <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Banco Inter Black</h3>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">(Ismael)</span>
+                    </div>
+                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Fechamento dia 25 • Vencimento dia 05</p>
+                  </div>
+                </div>
+                <div class="flex flex-col items-end shrink-0">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Fatura Aberta</span>
+                  <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">R$ 0,00</span>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Limite Utilizado</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">R$ 0,00 / R$ 12.000,00 (0%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-light-primary dark:bg-dark-primary w-0" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Limite utilizado Inter Black"></div>
+                </div>
+              </div>
+
+              <footer class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                  <span data-design-text-token="label-sm">Conciliado</span>
+                </span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Disponível: R$ 12.000,00</span>
+              </footer>
+            </article>
+          </div>
+        </section>
+
+        <!-- Grupo 3: Investimentos -->
+        <section aria-labelledby="investments-heading" class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 id="investments-heading" data-design-text-token="headline-sm" class="font-body text-headline-sm text-light-on-surface dark:text-dark-on-surface">Investimentos</h2>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1 corretora</span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">Total: R$ 33.730,00</span>
+          </div>
+
+          <article class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">show_chart</span>
+              </div>
+              <div class="flex flex-col gap-0.5 min-w-0">
+                <div class="flex items-center gap-gutter-sm flex-wrap">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">XP Investimentos</h3>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">(Ismael)</span>
+                </div>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Tesouro Selic 2029 • CDB Liquidez Diária • FIIs</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-lg">
+              <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">
+                <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+                <span data-design-text-token="label-sm">Conciliado</span>
+              </span>
+              <div class="flex flex-col items-end">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo Esperado no Razão</span>
+                <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums">R$ 33.730,00</span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const htmlEl = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+
+      if (themeBtn && themeIcon) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = htmlEl.classList.toggle('dark');
+          themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        });
+      }
+
+      const switcherBtn = document.getElementById('workspace-switcher-btn');
+      const dropdown = document.getElementById('workspace-dropdown');
+      const currentNameEl = document.getElementById('workspace-current-name');
+      const currentTypeEl = document.getElementById('workspace-current-type');
+      const headerLabelEl = document.getElementById('header-workspace-label');
+      const options = document.querySelectorAll('.workspace-option');
+
+      if (switcherBtn && dropdown) {
+        switcherBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isHidden = dropdown.classList.toggle('hidden');
+          switcherBtn.setAttribute('aria-expanded', String(!isHidden));
+        });
+
+        options.forEach((opt) => {
+          opt.addEventListener('click', () => {
+            const name = opt.getAttribute('data-workspace-name');
+            const type = opt.getAttribute('data-workspace-type');
+            if (currentNameEl) currentNameEl.textContent = name;
+            if (currentTypeEl) currentTypeEl.textContent = type;
+            if (headerLabelEl) headerLabelEl.textContent = `${name} (${type})`;
+
+            options.forEach((o) => {
+              o.setAttribute('aria-selected', 'false');
+              o.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high');
+              const chk = o.querySelector('.workspace-check');
+              if (chk) chk.classList.add('hidden');
+            });
+
+            opt.setAttribute('aria-selected', 'true');
+            opt.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high');
+            const activeChk = opt.querySelector('.workspace-check');
+            if (activeChk) activeChk.classList.remove('hidden');
+
+            dropdown.classList.add('hidden');
+            switcherBtn.setAttribute('aria-expanded', 'false');
+          });
+        });
+
+        document.addEventListener('click', () => {
+          if (!dropdown.classList.contains('hidden')) {
+            dropdown.classList.add('hidden');
+            switcherBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      const cmdInput = document.getElementById('quick-command-input');
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (cmdInput) cmdInput.focus();
+        }
+      });
+
+      const realInput = document.getElementById('real-bank-balance');
+      const diffReadout = document.getElementById('diff-readout');
+      const expectedBalance = 1500.0;
+
+      if (realInput && diffReadout) {
+        realInput.addEventListener('input', () => {
+          const cleaned = realInput.value.replace(/[^\d,-]/g, '').replace(',', '.');
+          const val = parseFloat(cleaned);
+          if (!isNaN(val)) {
+            const diff = val - expectedBalance;
+            const absFormatted = Math.abs(diff).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (diff < 0) {
+              diffReadout.textContent = `- R$ ${absFormatted} (Despesa ausente)`;
+            } else if (diff > 0) {
+              diffReadout.textContent = `+ R$ ${absFormatted} (Depósito não lançado)`;
+            } else {
+              diffReadout.textContent = `R$ 0,00 (Saldo exato)`;
+            }
+          }
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
