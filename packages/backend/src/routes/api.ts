@@ -1,8 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { ACCOUNT_TYPES } from '../db/schema.js';
+import { ACCOUNT_TYPES, CATEGORY_KINDS } from '../db/schema.js';
+import { CliParseError, parseCliCommand } from '../domain/cli-parser.js';
 import { computeWorkspaceSummary } from '../domain/finance.js';
+import { parseStatementFile } from '../domain/importer/registry.js';
+import { StatementParseError } from '../domain/importer/types.js';
 import type { IfcoinRepository } from '../repositories/types.js';
+import { RepositoryError } from '../repositories/types.js';
 
 const createWorkspaceSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -54,13 +58,165 @@ const updateEnvelopeSchema = z.object({
   balanceCents: z.number().int().safe().nonnegative().optional(),
 });
 
+const createCategorySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  kind: z.enum(CATEGORY_KINDS).optional(),
+  color: z.string().trim().max(32).nullable().optional(),
+});
+
+const mutableLedgerStatusSchema = z.enum(['CLEARED', 'PENDING']);
+
+const createLedgerEntrySchema = z.object({
+  accountId: z.string().trim().min(1),
+  type: z.enum(['INCOME', 'EXPENSE']).optional(),
+  amountCents: z.number().int().safe(),
+  description: z.string().trim().min(1).max(1000),
+  categoryId: z.string().trim().min(1).nullable().optional(),
+  occurredAt: z.string().trim().min(1).optional(),
+  status: mutableLedgerStatusSchema.optional(),
+  attachmentRef: z.string().trim().max(2048).nullable().optional(),
+  installmentCount: z.number().int().safe().min(1).optional(),
+});
+
+const createLedgerBodySchema = z.union([
+  z.object({ cli: z.string().trim().min(1).max(1000) }),
+  createLedgerEntrySchema,
+]);
+
+const cliPreviewSchema = z.object({
+  cli: z.string().trim().min(1).max(1000),
+});
+
+const ledgerQuerySchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/, 'month must use YYYY-MM format')
+    .optional(),
+  accountId: z.string().trim().min(1).optional(),
+  categoryId: z.string().trim().min(1).optional(),
+  search: z.string().trim().max(200).optional(),
+  groupInstallments: z.enum(['true', 'false']).optional(),
+});
+
+const updateLedgerEntrySchema = z
+  .object({
+    accountId: z.string().trim().min(1).optional(),
+    description: z.string().trim().min(1).max(1000).optional(),
+    categoryId: z.string().trim().min(1).nullable().optional(),
+    amountCents: z.number().int().safe().optional(),
+    status: mutableLedgerStatusSchema.optional(),
+    occurredAt: z.string().trim().min(1).optional(),
+    attachmentRef: z.string().trim().max(2048).nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one ledger field must be provided',
+  });
+
+const createTransferSchema = z.object({
+  fromAccountId: z.string().trim().min(1),
+  toAccountId: z.string().trim().min(1),
+  amountCents: z.number().int().safe().positive(),
+  occurredAt: z.string().trim().min(1).optional(),
+  description: z.string().trim().min(1).max(1000).optional(),
+  status: mutableLedgerStatusSchema.optional(),
+});
+
+const suggestCategorySchema = z.object({
+  description: z.string().trim().max(2000),
+});
+
+const commitImportSchema = z.object({
+  accountId: z.string().trim().min(1),
+  rows: z
+    .array(
+      z.object({
+        occurredDateISO: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, 'occurredDateISO must use YYYY-MM-DD'),
+        description: z.string().trim().min(1).max(2000),
+        amountCents: z.number().int().safe(),
+        externalId: z.string().trim().max(500).nullable().optional(),
+        categoryId: z.string().trim().min(1).nullable().optional(),
+      })
+    )
+    .min(1)
+    .max(5000),
+});
+
 function getWorkspaceHeader(req: FastifyRequest): string | null {
   const raw = req.headers['x-workspace-id'];
   if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
   return null;
 }
 
+async function readStatementUpload(req: FastifyRequest): Promise<{
+  buffer: Buffer;
+  filename: string;
+  accountId: string;
+  bankHint: string | null;
+}> {
+  if (!req.isMultipart()) {
+    throw new RepositoryError('VALIDATION', 'Expected a multipart/form-data statement upload');
+  }
+
+  let buffer: Buffer | null = null;
+  let filename = '';
+  let accountId = '';
+  let bankHint = '';
+
+  for await (const part of req.parts()) {
+    if (part.type === 'file') {
+      if (buffer) {
+        part.file.resume();
+        throw new RepositoryError('VALIDATION', 'Upload exactly one statement file');
+      }
+      filename = part.filename.split(/[\\/]/).pop() ?? part.filename;
+      buffer = await part.toBuffer();
+    } else if (part.fieldname === 'accountId') {
+      accountId = String(part.value);
+    } else if (part.fieldname === 'bankHint') {
+      bankHint = String(part.value);
+    }
+  }
+
+  if (!buffer || !filename) {
+    throw new RepositoryError('VALIDATION', 'A statement file is required');
+  }
+  if (!accountId.trim()) {
+    throw new RepositoryError('VALIDATION', 'accountId is required');
+  }
+  return {
+    buffer,
+    filename,
+    accountId: accountId.trim(),
+    bankHint: bankHint.trim() || null,
+  };
+}
+
 export function registerApiRoutes(app: FastifyInstance, repo: IfcoinRepository) {
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof RepositoryError) {
+      return reply.status(error.statusCode).send({ error: error.message, code: error.code });
+    }
+    if (error instanceof CliParseError) {
+      return reply.status(400).send({ error: error.message, code: 'INVALID_CLI' });
+    }
+    if (error instanceof StatementParseError) {
+      return reply.status(error.code === 'UNRECOGNIZED_LAYOUT' ? 422 : 400).send({
+        error: error.message,
+        code: error.code,
+      });
+    }
+    const statusCode = (error as { statusCode?: unknown }).statusCode;
+    if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
+      return reply
+        .status(statusCode)
+        .send({ error: error instanceof Error ? error.message : 'Request failed' });
+    }
+    request.log.error({ err: error }, 'Unhandled request error');
+    return reply.status(500).send({ error: 'Internal server error' });
+  });
+
   app.get('/api/v1/health', async () => {
     return { status: 'ok', app: 'if-coin' };
   });
@@ -231,7 +387,7 @@ export function registerApiRoutes(app: FastifyInstance, repo: IfcoinRepository) 
     return updated;
   });
 
-  app.get('/api/v1/ledger', async (req, reply) => {
+  app.get('/api/v1/categories', async (req, reply) => {
     const workspaceId = getWorkspaceHeader(req);
     if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
 
@@ -239,6 +395,221 @@ export function registerApiRoutes(app: FastifyInstance, repo: IfcoinRepository) 
     if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
       return reply.status(403).send({ error: 'Forbidden workspace access' });
     }
-    return repo.listLedgerEntries(workspaceId, user.id);
+    return repo.listCategories(workspaceId, user.id);
+  });
+
+  app.post('/api/v1/categories', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = createCategorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid category payload', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    const created = await repo.createCategory(workspaceId, user.id, parsed.data);
+    return reply.status(201).send(created);
+  });
+
+  app.get('/api/v1/ledger', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = ledgerQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid ledger filters', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    return repo.queryLedger(workspaceId, user.id, {
+      ...(parsed.data.month ? { month: parsed.data.month } : {}),
+      ...(parsed.data.accountId ? { accountId: parsed.data.accountId } : {}),
+      ...(parsed.data.categoryId ? { categoryId: parsed.data.categoryId } : {}),
+      ...(parsed.data.search ? { search: parsed.data.search } : {}),
+      groupInstallments: parsed.data.groupInstallments === 'true',
+    });
+  });
+
+  app.post('/api/v1/ledger', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = createLedgerBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid ledger payload', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+
+    if ('cli' in parsed.data) {
+      const accounts = await repo.listAccounts(workspaceId, user.id);
+      const categories = await repo.listCategories(workspaceId, user.id);
+      const command = parseCliCommand(parsed.data.cli, accounts, categories);
+
+      if (command.kind === 'TRANSFER') {
+        if (
+          !command.fromAccountId ||
+          !command.toAccountId ||
+          command.amountCents === null
+        ) {
+          throw new CliParseError('Transfer command is missing accounts or amount');
+        }
+        const result = await repo.createTransfer(user.id, {
+          workspaceId,
+          fromAccountId: command.fromAccountId,
+          toAccountId: command.toAccountId,
+          amountCents: command.amountCents,
+          description: command.description,
+        });
+        return reply.status(201).send(result);
+      }
+
+      const amountCents =
+        command.kind === 'SINGLE' ? command.amountCents : command.totalCents;
+      if (!command.accountId || amountCents === null) {
+        throw new CliParseError('Entry command is missing an account or amount');
+      }
+      const result = await repo.createLedgerEntry(user.id, {
+        workspaceId,
+        accountId: command.accountId,
+        type: command.type === 'INCOME' ? 'INCOME' : 'EXPENSE',
+        amountCents,
+        description: command.description,
+        categoryId: command.categoryId,
+        installmentCount: command.installmentCount,
+      });
+      return reply.status(201).send(result);
+    }
+
+    const result = await repo.createLedgerEntry(user.id, {
+      workspaceId,
+      ...parsed.data,
+    });
+    return reply.status(201).send(result);
+  });
+
+  app.post('/api/v1/ledger/transfer', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = createTransferSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid transfer payload', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    const result = await repo.createTransfer(user.id, { workspaceId, ...parsed.data });
+    return reply.status(201).send(result);
+  });
+
+  app.post('/api/v1/ledger/cli/preview', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = cliPreviewSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid CLI preview payload', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    const accounts = await repo.listAccounts(workspaceId, user.id);
+    const categoryRows = await repo.listCategories(workspaceId, user.id);
+    return parseCliCommand(parsed.data.cli, accounts, categoryRows);
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/v1/ledger/:id', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = updateLedgerEntrySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid ledger update', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    return repo.updateLedgerEntry(req.params.id, workspaceId, user.id, parsed.data);
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/v1/ledger/:id', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    return repo.voidLedgerEntry(req.params.id, workspaceId, user.id);
+  });
+
+  app.post('/api/v1/categorize/suggest', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = suggestCategorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid suggestion payload', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    if (!parsed.data.description) return null;
+    return repo.suggestCategory(workspaceId, user.id, parsed.data.description);
+  });
+
+  app.post('/api/v1/imports/preview', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+
+    const upload = await readStatementUpload(req);
+    const parsedFile = await parseStatementFile(upload.buffer, upload.filename, upload.bankHint);
+    const preview = await repo.previewImport(
+      workspaceId,
+      user.id,
+      upload.accountId,
+      parsedFile.rows
+    );
+    return {
+      ...preview,
+      adapterId: parsedFile.adapter.id,
+      filename: upload.filename,
+    };
+  });
+
+  app.post('/api/v1/imports/commit', async (req, reply) => {
+    const workspaceId = getWorkspaceHeader(req);
+    if (!workspaceId) return reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+
+    const parsed = commitImportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid import commit payload', details: parsed.error.issues });
+    }
+    const user = await repo.getDefaultUser();
+    if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+      return reply.status(403).send({ error: 'Forbidden workspace access' });
+    }
+    const result = await repo.commitImport(user.id, {
+      workspaceId,
+      accountId: parsed.data.accountId,
+      rows: parsed.data.rows.map((row) => ({ ...row, externalId: row.externalId ?? null })),
+    });
+    return reply.status(201).send(result);
   });
 }

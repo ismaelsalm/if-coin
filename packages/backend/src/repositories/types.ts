@@ -1,4 +1,31 @@
-import type { AccountType, LedgerEntryType, WorkspaceRole } from '../db/schema.js';
+import type { CategorySuggestion } from '../domain/categorizer.js';
+import type { ParsedStatementRow } from '../domain/importer/types.js';
+import type {
+  AccountType,
+  CategoryKind,
+  LedgerEntryStatus,
+  LedgerEntryType,
+  WorkspaceRole,
+} from '../db/schema.js';
+
+export type RepositoryErrorCode = 'FORBIDDEN' | 'NOT_FOUND' | 'VALIDATION' | 'CONFLICT';
+
+export class RepositoryError extends Error {
+  constructor(
+    readonly code: RepositoryErrorCode,
+    message: string
+  ) {
+    super(message);
+    this.name = 'RepositoryError';
+  }
+
+  get statusCode(): number {
+    if (this.code === 'FORBIDDEN') return 403;
+    if (this.code === 'NOT_FOUND') return 404;
+    if (this.code === 'CONFLICT') return 409;
+    return 400;
+  }
+}
 
 export interface UserDTO {
   id: string;
@@ -64,6 +91,177 @@ export interface LedgerEntryDTO {
   description: string;
   createdById: string;
   createdAt: string;
+  occurredAt: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  status: LedgerEntryStatus;
+  installmentPlanId: string | null;
+  installmentIndex: number | null;
+  installmentTotal: number | null;
+  transferGroupId: string | null;
+  externalId: string | null;
+  importHash: string | null;
+  attachmentRef: string | null;
+}
+
+export interface CategoryDTO {
+  id: string;
+  workspaceId: string;
+  name: string;
+  kind: CategoryKind;
+  color: string | null;
+  createdAt: string;
+}
+
+export interface CreateCategoryInput {
+  name: string;
+  kind?: CategoryKind;
+  color?: string | null;
+}
+
+export interface PayeeRuleDTO {
+  id: string;
+  workspaceId: string;
+  normalizedPattern: string;
+  displayPayee: string;
+  categoryId: string;
+  hitCount: number;
+  updatedAt: string;
+}
+
+export interface InstallmentPlanDTO {
+  id: string;
+  workspaceId: string;
+  accountId: string;
+  categoryId: string | null;
+  description: string;
+  totalAmountCents: number;
+  installmentCount: number;
+  startDate: string;
+  createdById: string;
+  createdAt: string;
+}
+
+export type LedgerEditableStatus = Exclude<LedgerEntryStatus, 'VOID'>;
+
+export interface LedgerTotals {
+  incomeCents: number;
+  expenseCents: number;
+  netCents: number;
+}
+
+export interface LedgerQueryFilters {
+  month?: string;
+  accountId?: string;
+  categoryId?: string;
+  search?: string;
+  status?: LedgerEntryStatus;
+  groupInstallments?: boolean;
+}
+
+export interface InstallmentGroupDTO {
+  planId: string;
+  workspaceId: string;
+  accountId: string;
+  accountName: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  description: string;
+  totalAmountCents: number;
+  installmentCount: number;
+  startDate: string;
+  entries: LedgerEntryDTO[];
+}
+
+export interface LedgerQueryResult {
+  entries: LedgerEntryDTO[];
+  totals: LedgerTotals;
+  installmentGroups: InstallmentGroupDTO[];
+}
+
+export interface CreateLedgerEntryInput {
+  workspaceId: string;
+  accountId: string;
+  type?: 'INCOME' | 'EXPENSE';
+  /** Signed cents. For installments this is the signed plan total. */
+  amountCents: number;
+  description: string;
+  categoryId?: string | null;
+  occurredAt?: string | Date;
+  status?: LedgerEditableStatus;
+  attachmentRef?: string | null;
+  installmentCount?: number;
+}
+
+export interface CreateLedgerEntryResult {
+  entries: LedgerEntryDTO[];
+  installmentPlan: InstallmentPlanDTO | null;
+}
+
+export interface UpdateLedgerEntryInput {
+  accountId?: string;
+  description?: string;
+  categoryId?: string | null;
+  amountCents?: number;
+  status?: LedgerEditableStatus;
+  occurredAt?: string | Date;
+  attachmentRef?: string | null;
+}
+
+export interface CreateTransferInput {
+  workspaceId: string;
+  fromAccountId: string;
+  toAccountId: string;
+  /** Positive cents moved from the source account to the destination. */
+  amountCents: number;
+  occurredAt?: string | Date;
+  description?: string;
+  status?: LedgerEditableStatus;
+}
+
+export interface CreateTransferResult {
+  transferGroupId: string;
+  entries: LedgerEntryDTO[];
+}
+
+export type CategorySuggestionDTO = CategorySuggestion;
+
+export interface ImportPreviewRow extends ParsedStatementRow {
+  normalizedDescription: string;
+  importHash: string;
+  isDuplicate: boolean;
+  duplicateReason: 'IMPORT_HASH' | 'EXTERNAL_ID' | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  suggestion: CategorySuggestionDTO | null;
+  selected: boolean;
+}
+
+export interface ImportPreviewResult {
+  accountId: string;
+  rows: ImportPreviewRow[];
+  summary: {
+    totalRows: number;
+    duplicateRows: number;
+    newRows: number;
+  };
+}
+
+export interface CommitImportRow extends ParsedStatementRow {
+  categoryId?: string | null;
+}
+
+export interface CommitImportInput {
+  workspaceId: string;
+  accountId: string;
+  rows: CommitImportRow[];
+}
+
+export interface CommitImportResult {
+  importedCount: number;
+  skippedDuplicateCount: number;
+  totalAmountCents: number;
+  entries: LedgerEntryDTO[];
 }
 
 export interface CreateWorkspaceInput {
@@ -166,4 +364,48 @@ export interface IfcoinRepository {
   ): Promise<EnvelopeDTO | null>;
 
   listLedgerEntries(workspaceId: string, userId: string, limit?: number): Promise<LedgerEntryDTO[]>;
+
+  listCategories(workspaceId: string, userId: string): Promise<CategoryDTO[]>;
+  createCategory(
+    workspaceId: string,
+    userId: string,
+    input: CreateCategoryInput
+  ): Promise<CategoryDTO>;
+
+  queryLedger(
+    workspaceId: string,
+    userId: string,
+    filters?: LedgerQueryFilters
+  ): Promise<LedgerQueryResult>;
+  createLedgerEntry(
+    userId: string,
+    input: CreateLedgerEntryInput
+  ): Promise<CreateLedgerEntryResult>;
+  createTransfer(userId: string, input: CreateTransferInput): Promise<CreateTransferResult>;
+  updateLedgerEntry(
+    entryId: string,
+    workspaceId: string,
+    userId: string,
+    input: UpdateLedgerEntryInput
+  ): Promise<LedgerEntryDTO>;
+  voidLedgerEntry(entryId: string, workspaceId: string, userId: string): Promise<LedgerEntryDTO>;
+
+  suggestCategory(
+    workspaceId: string,
+    userId: string,
+    description: string
+  ): Promise<CategorySuggestionDTO | null>;
+  learnPayeeRule(
+    workspaceId: string,
+    description: string,
+    categoryId: string
+  ): Promise<PayeeRuleDTO | null>;
+
+  previewImport(
+    workspaceId: string,
+    userId: string,
+    accountId: string,
+    rows: readonly ParsedStatementRow[]
+  ): Promise<ImportPreviewResult>;
+  commitImport(userId: string, input: CommitImportInput): Promise<CommitImportResult>;
 }

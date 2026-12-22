@@ -68,11 +68,16 @@ Copy `.env.example` to `.env` if you want to customize credentials, then boot al
 
 ```bash
 docker compose up -d --build
-docker compose exec backend npm run db:migrate
-docker compose exec backend npm run db:seed
+docker compose exec backend npm run db:migrate:prod
+docker compose exec backend npm run db:seed:prod
 ```
 
 Open **`http://localhost:3000`**.
+
+The `:prod` scripts run the compiled JavaScript inside the container, so they do not need
+TypeScript source files, `tsx`, or Drizzle Kit in the production image. Both commands are safe
+to rerun. If the backend image was built before these scripts existed, rebuild it with
+`docker compose up -d --build backend` first.
 
 ---
 

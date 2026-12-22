@@ -3,6 +3,7 @@ import DashboardView from '@/views/DashboardView.vue';
 import AccountsView from '@/views/AccountsView.vue';
 import EnvelopesView from '@/views/EnvelopesView.vue';
 import SettingsView from '@/views/SettingsView.vue';
+import LedgerView from '@/views/LedgerView.vue';
 import PlaceholderView from '@/views/PlaceholderView.vue';
 
 export const router = createRouter({
@@ -12,16 +13,7 @@ export const router = createRouter({
     { path: '/accounts', component: AccountsView },
     { path: '/envelopes', component: EnvelopesView },
     { path: '/settings', component: SettingsView },
-    {
-      path: '/ledger',
-      component: PlaceholderView,
-      props: {
-        title: 'Livro-Razão (Planilha & Entrada Rápida)',
-        milestone: 'Marco 2',
-        description:
-          'Planilha de alta densidade navegável por teclado (Tab/Enter), barra CLI 100x3 e motor de parcelamentos agrupados — próximo marco após validação da base.',
-      },
-    },
+    { path: '/ledger', component: LedgerView },
     {
       path: '/projection',
       component: PlaceholderView,

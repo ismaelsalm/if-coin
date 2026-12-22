@@ -1,5 +1,30 @@
+import crypto from 'node:crypto';
+import { DEFAULT_CATEGORIES } from './default-categories.js';
 import { createDb } from './index.js';
+import { categories, workspaces } from './schema.js';
 import { DrizzleIfcoinRepository } from '../repositories/drizzle-repo.js';
+
+async function seedDefaultCategories(db: ReturnType<typeof createDb>['db']) {
+  const allWorkspaces = await db.select({ id: workspaces.id }).from(workspaces);
+
+  for (const workspace of allWorkspaces) {
+    const inserted = await db
+      .insert(categories)
+      .values(
+        DEFAULT_CATEGORIES.map((category) => ({
+          id: `cat_${crypto.randomUUID().slice(0, 8)}`,
+          workspaceId: workspace.id,
+          ...category,
+        }))
+      )
+      .onConflictDoNothing({ target: [categories.workspaceId, categories.name] })
+      .returning({ id: categories.id });
+
+    if (inserted.length > 0) {
+      console.log(`Seeded ${inserted.length} default categories for workspace ${workspace.id}.`);
+    }
+  }
+}
 
 async function seed() {
   const databaseUrl =
@@ -12,7 +37,9 @@ async function seed() {
     const existing = await repo.listWorkspaces(user.id);
 
     if (existing.length > 0) {
-      console.log('Database already seeded.');
+      console.log('Core data already seeded; checking default categories.');
+      await seedDefaultCategories(db);
+      console.log('Seed completed for if-coin.');
       return;
     }
 
@@ -84,6 +111,7 @@ async function seed() {
       balanceCents: 2400000,
     });
 
+    await seedDefaultCategories(db);
     console.log('Seed completed for if-coin.');
   } finally {
     await pool.end();

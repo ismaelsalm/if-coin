@@ -1,4 +1,13 @@
 export type AccountType = 'CHECKING' | 'CREDIT_CARD' | 'SAVINGS' | 'INVESTMENT' | 'CASH';
+export type CategoryKind = 'EXPENSE' | 'INCOME' | 'TRANSFER';
+export type LedgerEntryStatus = 'CLEARED' | 'PENDING' | 'VOID';
+export type LedgerEditableStatus = Exclude<LedgerEntryStatus, 'VOID'>;
+export type LedgerEntryType =
+  | 'OPENING_BALANCE'
+  | 'RECONCILIATION_ADJUSTMENT'
+  | 'INCOME'
+  | 'EXPENSE'
+  | 'TRANSFER';
 
 export interface Workspace {
   id: string;
@@ -60,16 +69,198 @@ export interface LedgerEntry {
   workspaceId: string;
   accountId: string;
   accountName: string;
-  type: string;
+  type: LedgerEntryType;
   amountCents: number;
   description: string;
   createdById: string;
   createdAt: string;
+  occurredAt: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  status: LedgerEntryStatus;
+  installmentPlanId: string | null;
+  installmentIndex: number | null;
+  installmentTotal: number | null;
+  transferGroupId: string | null;
+  externalId: string | null;
+  importHash: string | null;
+  attachmentRef: string | null;
+}
+
+export interface Category {
+  id: string;
+  workspaceId: string;
+  name: string;
+  kind: CategoryKind;
+  color: string | null;
+  createdAt: string;
+}
+
+export interface InstallmentPlan {
+  id: string;
+  workspaceId: string;
+  accountId: string;
+  categoryId: string | null;
+  description: string;
+  totalAmountCents: number;
+  installmentCount: number;
+  startDate: string;
+  createdById: string;
+  createdAt: string;
+}
+
+export interface LedgerTotals {
+  incomeCents: number;
+  /** Signed total of outflows (zero or negative). */
+  expenseCents: number;
+  netCents: number;
+}
+
+export interface LedgerQueryFilters {
+  month?: string;
+  accountId?: string;
+  categoryId?: string;
+  search?: string;
+  groupInstallments?: boolean;
+}
+
+export interface InstallmentGroup {
+  planId: string;
+  workspaceId: string;
+  accountId: string;
+  accountName: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  description: string;
+  totalAmountCents: number;
+  installmentCount: number;
+  startDate: string;
+  entries: LedgerEntry[];
+}
+
+export interface LedgerResult {
+  entries: LedgerEntry[];
+  totals: LedgerTotals;
+  installmentGroups: InstallmentGroup[];
+}
+
+export interface CreateLedgerPayload {
+  accountId: string;
+  type?: 'INCOME' | 'EXPENSE';
+  amountCents: number;
+  description: string;
+  categoryId?: string | null;
+  occurredAt?: string;
+  status?: LedgerEditableStatus;
+  attachmentRef?: string | null;
+  installmentCount?: number;
+}
+
+export interface CreateLedgerResult {
+  entries: LedgerEntry[];
+  installmentPlan: InstallmentPlan | null;
+}
+
+export interface TransferPayload {
+  fromAccountId: string;
+  toAccountId: string;
+  amountCents: number;
+  occurredAt?: string;
+  description?: string;
+  status?: LedgerEditableStatus;
+}
+
+export interface TransferResult {
+  transferGroupId: string;
+  entries: LedgerEntry[];
+}
+
+export interface UpdateLedgerPayload {
+  accountId?: string;
+  description?: string;
+  categoryId?: string | null;
+  amountCents?: number;
+  status?: LedgerEditableStatus;
+  occurredAt?: string;
+  attachmentRef?: string | null;
+}
+
+export interface CategorySuggestion {
+  categoryId: string;
+  categoryName: string;
+  confidence: number;
+  source: 'RULE' | 'ML_NAIVE_BAYES';
+}
+
+export interface ParsedCliPreview {
+  kind: 'SINGLE' | 'INSTALLMENT' | 'TRANSFER';
+  type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+  description: string;
+  amountCents: number | null;
+  installmentCount: number;
+  perInstallmentCents: number | null;
+  totalCents: number | null;
+  installmentAmountsCents: number[] | null;
+  accountId: string | null;
+  accountName: string | null;
+  accountAlias: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categoryAlias: string | null;
+  fromAccountId: string | null;
+  fromAccountName: string | null;
+  fromAccountAlias: string | null;
+  toAccountId: string | null;
+  toAccountName: string | null;
+  toAccountAlias: string | null;
+}
+
+export interface ImportPreviewRow {
+  occurredDateISO: string;
+  description: string;
+  amountCents: number;
+  externalId: string | null;
+  normalizedDescription: string;
+  importHash: string;
+  isDuplicate: boolean;
+  duplicateReason: 'IMPORT_HASH' | 'EXTERNAL_ID' | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  suggestion: CategorySuggestion | null;
+  selected: boolean;
+}
+
+export interface ImportPreviewResult {
+  accountId: string;
+  rows: ImportPreviewRow[];
+  summary: {
+    totalRows: number;
+    duplicateRows: number;
+    newRows: number;
+  };
+  adapterId?: string;
+  filename?: string;
+}
+
+export interface ImportCommitRow {
+  occurredDateISO: string;
+  description: string;
+  amountCents: number;
+  externalId?: string | null;
+  categoryId?: string | null;
+}
+
+export interface ImportCommitResult {
+  importedCount: number;
+  skippedDuplicateCount: number;
+  totalAmountCents: number;
+  entries: LedgerEntry[];
 }
 
 async function request<T>(url: string, options: RequestInit = {}, workspaceId?: string): Promise<T> {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers: Record<string, string> = {
-    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(workspaceId ? { 'X-Workspace-Id': workspaceId } : {}),
     ...((options.headers as Record<string, string>) ?? {}),
   };
@@ -81,6 +272,17 @@ async function request<T>(url: string, options: RequestInit = {}, workspaceId?: 
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+function ledgerQueryString(filters: LedgerQueryFilters): string {
+  const params = new URLSearchParams();
+  if (filters.month) params.set('month', filters.month);
+  if (filters.accountId) params.set('accountId', filters.accountId);
+  if (filters.categoryId) params.set('categoryId', filters.categoryId);
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.groupInstallments) params.set('groupInstallments', 'true');
+  const query = params.toString();
+  return query ? `?${query}` : '';
 }
 
 export const api = {
@@ -191,6 +393,89 @@ export const api = {
       workspaceId
     ),
 
-  listLedger: (workspaceId: string) =>
-    request<LedgerEntry[]>('/api/v1/ledger', {}, workspaceId),
+  listCategories: (workspaceId: string) =>
+    request<Category[]>('/api/v1/categories', {}, workspaceId),
+
+  createCategory: (
+    workspaceId: string,
+    payload: { name: string; kind?: CategoryKind; color?: string | null }
+  ) =>
+    request<Category>(
+      '/api/v1/categories',
+      { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  queryLedger: (workspaceId: string, filters: LedgerQueryFilters = {}) =>
+    request<LedgerResult>(`/api/v1/ledger${ledgerQueryString(filters)}`, {}, workspaceId),
+
+  createLedgerEntry: (
+    workspaceId: string,
+    payload: CreateLedgerPayload | { cli: string }
+  ) =>
+    request<CreateLedgerResult | TransferResult>(
+      '/api/v1/ledger',
+      { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  previewCli: (workspaceId: string, cli: string) =>
+    request<ParsedCliPreview>(
+      '/api/v1/ledger/cli/preview',
+      { method: 'POST', body: JSON.stringify({ cli }) },
+      workspaceId
+    ),
+
+  createTransfer: (workspaceId: string, payload: TransferPayload) =>
+    request<TransferResult>(
+      '/api/v1/ledger/transfer',
+      { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  updateLedgerEntry: (workspaceId: string, entryId: string, payload: UpdateLedgerPayload) =>
+    request<LedgerEntry>(
+      `/api/v1/ledger/${encodeURIComponent(entryId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  voidLedgerEntry: (workspaceId: string, entryId: string) =>
+    request<LedgerEntry>(
+      `/api/v1/ledger/${encodeURIComponent(entryId)}`,
+      { method: 'DELETE' },
+      workspaceId
+    ),
+
+  suggestCategory: (workspaceId: string, description: string) =>
+    request<CategorySuggestion | null>(
+      '/api/v1/categorize/suggest',
+      { method: 'POST', body: JSON.stringify({ description }) },
+      workspaceId
+    ),
+
+  previewImport: (
+    workspaceId: string,
+    payload: { accountId: string; file: File; bankHint?: string }
+  ) => {
+    const form = new FormData();
+    form.append('accountId', payload.accountId);
+    if (payload.bankHint?.trim()) form.append('bankHint', payload.bankHint.trim());
+    form.append('file', payload.file, payload.file.name);
+    return request<ImportPreviewResult>(
+      '/api/v1/imports/preview',
+      { method: 'POST', body: form },
+      workspaceId
+    );
+  },
+
+  commitImport: (
+    workspaceId: string,
+    payload: { accountId: string; rows: ImportCommitRow[] }
+  ) =>
+    request<ImportCommitResult>(
+      '/api/v1/imports/commit',
+      { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
 };

@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   pgTable,
   text,
@@ -5,6 +6,7 @@ import {
   bigint,
   integer,
   timestamp,
+  date,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -29,6 +31,12 @@ export const LEDGER_ENTRY_TYPES = [
   'TRANSFER',
 ] as const;
 export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
+
+export const LEDGER_ENTRY_STATUSES = ['CLEARED', 'PENDING', 'VOID'] as const;
+export type LedgerEntryStatus = (typeof LEDGER_ENTRY_STATUSES)[number];
+
+export const CATEGORY_KINDS = ['EXPENSE', 'INCOME', 'TRANSFER'] as const;
+export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -119,7 +127,45 @@ export const envelopes = pgTable('envelopes', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const ledgerEntries = pgTable('ledger_entries', {
+export const categories = pgTable(
+  'categories',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind').$type<CategoryKind>().notNull().default('EXPENSE'),
+    color: text('color'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('categories_workspace_name_idx').on(table.workspaceId, table.name)]
+);
+
+export const payeeRules = pgTable(
+  'payee_rules',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    normalizedPattern: text('normalized_pattern').notNull(),
+    displayPayee: text('display_payee').notNull(),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    hitCount: integer('hit_count').notNull().default(1),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('payee_rules_workspace_pattern_idx').on(
+      table.workspaceId,
+      table.normalizedPattern
+    ),
+  ]
+);
+
+export const installmentPlans = pgTable('installment_plans', {
   id: text('id').primaryKey(),
   workspaceId: text('workspace_id')
     .notNull()
@@ -127,11 +173,50 @@ export const ledgerEntries = pgTable('ledger_entries', {
   accountId: text('account_id')
     .notNull()
     .references(() => accounts.id, { onDelete: 'cascade' }),
-  type: text('type').$type<LedgerEntryType>().notNull(),
-  amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+  categoryId: text('category_id').references(() => categories.id, { onDelete: 'set null' }),
   description: text('description').notNull(),
+  totalAmountCents: bigint('total_amount_cents', { mode: 'number' }).notNull(),
+  installmentCount: integer('installment_count').notNull(),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
   createdById: text('created_by_id')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const ledgerEntries = pgTable(
+  'ledger_entries',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    type: text('type').$type<LedgerEntryType>().notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    description: text('description').notNull(),
+    createdById: text('created_by_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+    categoryId: text('category_id').references(() => categories.id, { onDelete: 'set null' }),
+    status: text('status').$type<LedgerEntryStatus>().notNull().default('CLEARED'),
+    installmentPlanId: text('installment_plan_id').references(() => installmentPlans.id, {
+      onDelete: 'cascade',
+    }),
+    installmentIndex: integer('installment_index'),
+    installmentTotal: integer('installment_total'),
+    transferGroupId: text('transfer_group_id'),
+    externalId: text('external_id'),
+    importHash: text('import_hash'),
+    attachmentRef: text('attachment_ref'),
+  },
+  (table) => [
+    uniqueIndex('ledger_entries_account_import_hash_idx')
+      .on(table.accountId, table.importHash)
+      .where(sql`${table.importHash} is not null`),
+  ]
+);

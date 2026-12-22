@@ -5,9 +5,13 @@ interface Props {
   open: boolean;
   title: string;
   description?: string;
+  contentClass?: string;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  description: '',
+  contentClass: 'max-w-lg',
+});
 const emit = defineEmits<{ close: [] }>();
 
 function onKeydown(e: KeyboardEvent) {
@@ -30,7 +34,8 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
       <div
         role="dialog"
         aria-modal="true"
-        class="w-full max-w-lg rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-lg overflow-hidden"
+        class="w-full rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-lg overflow-hidden"
+        :class="props.contentClass"
       >
         <header
           class="flex items-start justify-between gap-gutter-md px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant"

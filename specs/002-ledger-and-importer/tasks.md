@@ -8,7 +8,7 @@
 ---
 
 ### Task T2.1 — Database Schema & Migration
-- [ ] **Goal:** Extend PostgreSQL/Drizzle schema for categories, payee rules, installment plans, and extended ledger entries.
+- [x] **Goal:** Extend PostgreSQL/Drizzle schema for categories, payee rules, installment plans, and extended ledger entries.
 - **Files to edit:**
   - `packages/backend/src/db/schema.ts`
   - `packages/backend/src/db/seed.ts`
@@ -26,7 +26,7 @@
 ---
 
 ### Task T2.2 — Pure Domain Engines (`cli-parser`, `installments`, `categorizer`)
-- [ ] **Goal:** Build zero-dependency pure TypeScript domain engines with comprehensive unit tests.
+- [x] **Goal:** Build zero-dependency pure TypeScript domain engines with comprehensive unit tests.
 - **Files to create:**
   - `packages/backend/src/domain/cli-parser.ts`
   - `packages/backend/src/domain/installments.ts`
@@ -41,7 +41,7 @@
 ---
 
 ### Task T2.3 — Statement Importer Parsers (`OFX`, `XLSX`, `PDF`)
-- [ ] **Goal:** Implement deterministic statement parsers and deduplication hash behind `BankStatementAdapter`.
+- [x] **Goal:** Implement deterministic statement parsers and deduplication hash behind `BankStatementAdapter`.
 - **Files to create:**
   - `packages/backend/src/domain/importer/types.ts`
   - `packages/backend/src/domain/importer/hash.ts`
@@ -60,7 +60,7 @@
 ---
 
 ### Task T2.4 — Repository Extensions (`Drizzle` + `Memory`)
-- [ ] **Goal:** Implement Part 2 data methods atomically in both `DrizzleIfcoinRepository` and `MemoryIfcoinRepository`.
+- [x] **Goal:** Implement Part 2 data methods atomically in both `DrizzleIfcoinRepository` and `MemoryIfcoinRepository`.
 - **Files to edit:**
   - `packages/backend/src/repositories/types.ts`
   - `packages/backend/src/repositories/drizzle-repo.ts`
@@ -76,7 +76,7 @@
 ---
 
 ### Task T2.5 — Backend REST Routes & API Integration Tests
-- [ ] **Goal:** Expose Part 2 Fastify routes with Zod validation and write `fastify.inject()` tests.
+- [x] **Goal:** Expose Part 2 Fastify routes with Zod validation and write `fastify.inject()` tests.
 - **Files to edit/create:**
   - `packages/backend/src/app.ts` (register `@fastify/multipart`)
   - `packages/backend/src/routes/api.ts`
@@ -89,7 +89,7 @@
 ---
 
 ### Task T2.6 — Frontend API Client & Pinia Store Extensions
-- [ ] **Goal:** Wire Part 2 endpoints into Vue state management.
+- [x] **Goal:** Wire Part 2 endpoints into Vue state management.
 - **Files to edit:**
   - `packages/frontend/src/lib/api.ts`
   - `packages/frontend/src/stores/finance.ts`
@@ -101,7 +101,7 @@
 ---
 
 ### Task T2.7 — Spreadsheet Ledger View & Advanced/Installment Modal
-- [ ] **Goal:** Build `LedgerView.vue` matching [`design/screens/ledger_spreadsheet.html`](file:///c:/Projetos/me-accountant/design/screens/ledger_spreadsheet.html) and wire `/ledger`.
+- [x] **Goal:** Build `LedgerView.vue` matching [`design/screens/ledger_spreadsheet.html`](file:///c:/Projetos/me-accountant/design/screens/ledger_spreadsheet.html) and wire `/ledger`.
 - **Files to create/edit:**
   - `packages/frontend/src/views/LedgerView.vue`
   - `packages/frontend/src/components/ledger/AdvancedEntryDialog.vue`
@@ -116,7 +116,7 @@
 ---
 
 ### Task T2.8 — Live `⌘K` CLI Quick-Entry Bar & Statement Import Dialog
-- [ ] **Goal:** Upgrade the top `⌘K` bar to parse & submit transactions from anywhere, and build the import preview modal.
+- [x] **Goal:** Upgrade the top `⌘K` bar to parse & submit transactions from anywhere, and build the import preview modal.
 - **Files to create/edit:**
   - `packages/frontend/src/components/layout/AppShell.vue`
   - `packages/frontend/src/components/ledger/ImportStatementDialog.vue`
@@ -128,7 +128,7 @@
 ---
 
 ### Task T2.9 — Final Quality Gate
-- [ ] **Goal:** Full monorepo verification after all Part 2 tasks complete.
+- [x] **Goal:** Full monorepo verification after all Part 2 tasks complete.
 - **Verify:**
   ```powershell
   npm run typecheck

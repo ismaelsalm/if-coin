@@ -67,7 +67,7 @@ describe('ifcoin API integration', () => {
       headers: { 'x-workspace-id': 'ws_venture' },
     });
     assert.equal(ledgerRes.statusCode, 200);
-    const entries = ledgerRes.json();
+    const entries = ledgerRes.json().entries;
     assert.equal(entries.length, 1);
     assert.equal(entries[0].type, 'OPENING_BALANCE');
     assert.equal(entries[0].amountCents, 500000);
