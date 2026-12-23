@@ -15,6 +15,20 @@
       "when": 1797857202887,
       "tag": "0001_young_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797903063683,
+      "tag": "0002_sad_lifeguard",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797903288255,
+      "tag": "0003_youthful_ares",
+      "breakpoints": true
     }
   ]
 }

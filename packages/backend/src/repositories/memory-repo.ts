@@ -5,6 +5,7 @@ import type {
   CategoryKind,
   LedgerEntryStatus,
   LedgerEntryType,
+  RecurringRuleKind,
   WorkspaceRole,
 } from '../db/schema.js';
 import {
@@ -14,7 +15,9 @@ import {
 } from '../domain/categorizer.js';
 import {
   assertSafeCents,
+  clampCycleDay,
   computeReconciliationDiff,
+  computeWorkspaceSummary,
   validateInitialBalance,
 } from '../domain/finance.js';
 import { computeImportHash } from '../domain/importer/hash.js';
@@ -23,8 +26,15 @@ import {
   computeInstallmentDates,
   splitInstallmentsCents,
 } from '../domain/installments.js';
+import {
+  addMonths,
+  isValidMonthKey,
+  validateProjectionScenarioFields,
+  type MonthlyOverride,
+} from '../domain/projection.js';
 import type {
   AccountDTO,
+  BudgetStatusDTO,
   CategoryDTO,
   CategorySuggestionDTO,
   CommitImportInput,
@@ -34,9 +44,12 @@ import type {
   CreateEnvelopeInput,
   CreateLedgerEntryInput,
   CreateLedgerEntryResult,
+  CreateRecurringRuleInput,
   CreateTransferInput,
   CreateTransferResult,
   CreateWorkspaceInput,
+  CopyBudgetsResult,
+  CopyPreviousBudgetsInput,
   DelegateAccountInput,
   EnvelopeDTO,
   IfcoinRepository,
@@ -48,11 +61,21 @@ import type {
   LedgerEntryDTO,
   LedgerQueryFilters,
   LedgerQueryResult,
+  MonthOverrides,
+  PayRecurringRuleResult,
   PayeeRuleDTO,
+  ProjectionContextDTO,
+  ProjectionScenarioDTO,
   ReconcileCheckInput,
+  RecurringRuleDTO,
+  RecurringRuleWithStatusDTO,
+  SaveProjectionScenarioInput,
   UpdateAccountInput,
   UpdateEnvelopeInput,
   UpdateLedgerEntryInput,
+  UpdateProjectionScenarioInput,
+  UpdateRecurringRuleInput,
+  UpsertBudgetInput,
   UserDTO,
   WorkspaceDTO,
 } from './types.js';
@@ -126,6 +149,8 @@ interface StoredLedgerEntry {
   externalId: string | null;
   importHash: string | null;
   attachmentRef: string | null;
+  recurringRuleId?: string | null;
+  recurringMonth?: string | null;
 }
 
 interface StoredCategory {
@@ -158,6 +183,55 @@ interface StoredInstallmentPlan {
   startDate: string;
   createdById: string;
   createdAt: string;
+}
+
+interface StoredBudget {
+  id: string;
+  workspaceId: string;
+  categoryId: string;
+  monthKey: string;
+  limitCents: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface StoredRecurringRule {
+  id: string;
+  workspaceId: string;
+  accountId: string;
+  categoryId: string | null;
+  name: string;
+  kind: RecurringRuleKind;
+  amountCents: number;
+  dueDay: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface StoredProjectionScenario {
+  id: string;
+  workspaceId: string;
+  name: string;
+  syncAccounts: boolean;
+  startingCashCents: number;
+  monthlyEarningsCents: number;
+  monthlySpendingCents: number;
+  earningsDeltaCents: number;
+  spendingDeltaCents: number;
+  oneTimeShockCents: number;
+  shockMonth: string | null;
+  overrides: MonthOverrides;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function currentMonthKey(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function cloneOverrides(overrides?: MonthOverrides): MonthOverrides {
+  return JSON.parse(JSON.stringify(overrides ?? {})) as MonthOverrides;
 }
 
 function occurredAtForDate(dateISO: string): string {
@@ -206,6 +280,9 @@ export class MemoryIfcoinRepository implements IfcoinRepository {
   private categories: StoredCategory[] = [];
   private payeeRules: StoredPayeeRule[] = [];
   private installmentPlans: StoredInstallmentPlan[] = [];
+  private monthlyBudgets: StoredBudget[] = [];
+  private recurringRules: StoredRecurringRule[] = [];
+  private projectionScenarios: StoredProjectionScenario[] = [];
 
   constructor(seed = true) {
     if (seed) {
@@ -384,6 +461,148 @@ export class MemoryIfcoinRepository implements IfcoinRepository {
         attachmentRef: null,
       });
     }
+
+    this.seedPart3Demo(now);
+  }
+
+  private seedPart3Demo(now: string): void {
+    const workspaceId = 'ws_personal';
+    this.recurringRules.push(
+      {
+        id: 'rec_salario',
+        workspaceId,
+        accountId: 'acc_nubank_cc',
+        categoryId: 'cat_personal_renda',
+        name: 'Salário',
+        kind: 'INCOME',
+        amountCents: 500000,
+        dueDay: 5,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'rec_aluguel',
+        workspaceId,
+        accountId: 'acc_nubank_cc',
+        categoryId: 'cat_personal_moradia',
+        name: 'Aluguel',
+        kind: 'EXPENSE',
+        amountCents: 180000,
+        dueDay: 10,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'rec_internet',
+        workspaceId,
+        accountId: 'acc_nubank_cc',
+        categoryId: 'cat_personal_moradia',
+        name: 'Internet Fibra',
+        kind: 'EXPENSE',
+        amountCents: 12990,
+        dueDay: 15,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'rec_streaming',
+        workspaceId,
+        accountId: 'acc_nubank_uv',
+        categoryId: 'cat_personal_lazer',
+        name: 'Assinaturas de Streaming',
+        kind: 'EXPENSE',
+        amountCents: 5590,
+        dueDay: 20,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      }
+    );
+
+    const monthKey = now.slice(0, 7);
+    this.monthlyBudgets.push(
+      {
+        id: 'bud_alimentacao',
+        workspaceId,
+        categoryId: 'cat_personal_alimentacao',
+        monthKey,
+        limitCents: 150000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'bud_lazer',
+        workspaceId,
+        categoryId: 'cat_personal_lazer',
+        monthKey,
+        limitCents: 50000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'bud_transporte',
+        workspaceId,
+        categoryId: 'cat_personal_transporte',
+        monthKey,
+        limitCents: 40000,
+        createdAt: now,
+        updatedAt: now,
+      }
+    );
+
+    this.projectionScenarios.push(
+      {
+        id: 'scn_base',
+        workspaceId,
+        name: 'Cenário Base',
+        syncAccounts: true,
+        startingCashCents: 0,
+        monthlyEarningsCents: 0,
+        monthlySpendingCents: 0,
+        earningsDeltaCents: 0,
+        spendingDeltaCents: 0,
+        oneTimeShockCents: 0,
+        shockMonth: null,
+        overrides: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'scn_spend_400',
+        workspaceId,
+        name: 'Gasto +400/mês',
+        syncAccounts: true,
+        startingCashCents: 0,
+        monthlyEarningsCents: 0,
+        monthlySpendingCents: 0,
+        earningsDeltaCents: 0,
+        spendingDeltaCents: 40000,
+        oneTimeShockCents: 0,
+        shockMonth: null,
+        overrides: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'scn_buy_car',
+        workspaceId,
+        name: 'Comprar Carro',
+        syncAccounts: true,
+        startingCashCents: 0,
+        monthlyEarningsCents: 0,
+        monthlySpendingCents: 0,
+        earningsDeltaCents: 0,
+        spendingDeltaCents: 0,
+        oneTimeShockCents: 5000000,
+        shockMonth: addMonths(monthKey, 3),
+        overrides: {},
+        createdAt: now,
+        updatedAt: now,
+      }
+    );
   }
 
   private seedDefaultCategories(workspaceId: string, now: string): void {
@@ -716,6 +935,8 @@ export class MemoryIfcoinRepository implements IfcoinRepository {
   private toLedgerDTO(entry: StoredLedgerEntry): LedgerEntryDTO {
     return {
       ...entry,
+      recurringRuleId: entry.recurringRuleId ?? null,
+      recurringMonth: entry.recurringMonth ?? null,
       accountName: this.accounts.find((account) => account.id === entry.accountId)?.name ?? 'Conta',
       categoryName:
         this.categories.find((category) => category.id === entry.categoryId)?.name ?? null,
@@ -1487,5 +1708,612 @@ export class MemoryIfcoinRepository implements IfcoinRepository {
       totalAmountCents,
       entries: created.map((entry) => this.toLedgerDTO(entry)),
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Monthly budgets
+  // -------------------------------------------------------------------------
+
+  private validateMonthKey(monthKey: string, label = 'monthKey'): void {
+    if (!isValidMonthKey(monthKey)) {
+      throw new RepositoryError('VALIDATION', `${label} must use YYYY-MM format`);
+    }
+  }
+
+  private budgetStatuses(workspaceId: string, monthKey: string): BudgetStatusDTO[] {
+    const spentByCategory = new Map<string, number>();
+    for (const entry of this.ledger) {
+      if (
+        entry.workspaceId !== workspaceId ||
+        entry.type !== 'EXPENSE' ||
+        entry.status === 'VOID' ||
+        !entry.categoryId ||
+        entry.occurredAt.slice(0, 7) !== monthKey
+      ) {
+        continue;
+      }
+      spentByCategory.set(
+        entry.categoryId,
+        (spentByCategory.get(entry.categoryId) ?? 0) + Math.abs(entry.amountCents)
+      );
+    }
+
+    return this.categories
+      .filter((category) => category.workspaceId === workspaceId && category.kind === 'EXPENSE')
+      .sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
+      .map((category) => {
+        const budget =
+          this.monthlyBudgets.find(
+            (candidate) =>
+              candidate.workspaceId === workspaceId &&
+              candidate.categoryId === category.id &&
+              candidate.monthKey === monthKey
+          ) ?? null;
+        const spentCents = spentByCategory.get(category.id) ?? 0;
+        return {
+          categoryId: category.id,
+          categoryName: category.name,
+          categoryColor: category.color,
+          monthKey,
+          budgetId: budget?.id ?? null,
+          limitCents: budget?.limitCents ?? null,
+          spentCents,
+          remainingCents: budget ? budget.limitCents - spentCents : null,
+        };
+      });
+  }
+
+  async listBudgets(
+    workspaceId: string,
+    userId: string,
+    monthKey: string
+  ): Promise<BudgetStatusDTO[]> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) return [];
+    this.validateMonthKey(monthKey);
+    return this.budgetStatuses(workspaceId, monthKey);
+  }
+
+  async upsertBudget(
+    workspaceId: string,
+    userId: string,
+    input: UpsertBudgetInput
+  ): Promise<BudgetStatusDTO> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    this.validateMonthKey(input.monthKey);
+    const category = this.categories.find(
+      (candidate) => candidate.id === input.categoryId && candidate.workspaceId === workspaceId
+    );
+    if (!category) throw new RepositoryError('VALIDATION', 'Category not found in active workspace');
+    if (category.kind !== 'EXPENSE') {
+      throw new RepositoryError('VALIDATION', 'Budgets can only target EXPENSE categories');
+    }
+    try {
+      assertSafeCents(input.limitCents, 'limitCents');
+    } catch (err) {
+      throw new RepositoryError('VALIDATION', (err as Error).message);
+    }
+    if (input.limitCents < 0) {
+      throw new RepositoryError('VALIDATION', 'limitCents must be non-negative');
+    }
+
+    const now = new Date().toISOString();
+    const existing = this.monthlyBudgets.find(
+      (candidate) =>
+        candidate.workspaceId === workspaceId &&
+        candidate.categoryId === input.categoryId &&
+        candidate.monthKey === input.monthKey
+    );
+    if (existing) {
+      existing.limitCents = input.limitCents;
+      existing.updatedAt = now;
+    } else {
+      this.monthlyBudgets.push({
+        id: `bud_${crypto.randomUUID().slice(0, 8)}`,
+        workspaceId,
+        categoryId: input.categoryId,
+        monthKey: input.monthKey,
+        limitCents: input.limitCents,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    const updated = this.budgetStatuses(workspaceId, input.monthKey).find(
+      (status) => status.categoryId === input.categoryId
+    );
+    if (!updated) throw new RepositoryError('VALIDATION', 'Category not found in active workspace');
+    return updated;
+  }
+
+  async copyBudgetsFromPreviousMonth(
+    workspaceId: string,
+    userId: string,
+    input: CopyPreviousBudgetsInput
+  ): Promise<CopyBudgetsResult> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    this.validateMonthKey(input.monthKey);
+    const sourceMonthKey = addMonths(input.monthKey, -1);
+    const source = this.monthlyBudgets.filter(
+      (budget) => budget.workspaceId === workspaceId && budget.monthKey === sourceMonthKey
+    );
+    const now = new Date().toISOString();
+    let copiedCount = 0;
+
+    for (const sourceBudget of source) {
+      const categoryExists = this.categories.some(
+        (category) =>
+          category.id === sourceBudget.categoryId && category.workspaceId === workspaceId
+      );
+      if (!categoryExists) continue;
+      const existing = this.monthlyBudgets.find(
+        (candidate) =>
+          candidate.workspaceId === workspaceId &&
+          candidate.categoryId === sourceBudget.categoryId &&
+          candidate.monthKey === input.monthKey
+      );
+      if (existing) {
+        if (input.overwrite) {
+          existing.limitCents = sourceBudget.limitCents;
+          existing.updatedAt = now;
+          copiedCount += 1;
+        }
+        continue;
+      }
+      this.monthlyBudgets.push({
+        id: `bud_${crypto.randomUUID().slice(0, 8)}`,
+        workspaceId,
+        categoryId: sourceBudget.categoryId,
+        monthKey: input.monthKey,
+        limitCents: sourceBudget.limitCents,
+        createdAt: now,
+        updatedAt: now,
+      });
+      copiedCount += 1;
+    }
+
+    return { monthKey: input.monthKey, sourceMonthKey, copiedCount };
+  }
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Recurring rules
+  // -------------------------------------------------------------------------
+
+  private toRecurringRuleDTO(rule: StoredRecurringRule): RecurringRuleDTO {
+    return {
+      ...rule,
+      accountName: this.accounts.find((account) => account.id === rule.accountId)?.name ?? 'Conta',
+      categoryName: rule.categoryId
+        ? this.categories.find((category) => category.id === rule.categoryId)?.name ?? null
+        : null,
+    };
+  }
+
+  private toRecurringRuleWithStatus(
+    rule: StoredRecurringRule,
+    monthKey: string
+  ): RecurringRuleWithStatusDTO {
+    const paidEntry = this.ledger.find(
+      (entry) =>
+        entry.workspaceId === rule.workspaceId &&
+        entry.recurringRuleId === rule.id &&
+        entry.recurringMonth === monthKey &&
+        entry.status !== 'VOID'
+    );
+    const year = Number(monthKey.slice(0, 4));
+    const monthIndex = Number(monthKey.slice(5, 7)) - 1;
+    const dueDay = clampCycleDay(rule.dueDay, year, monthIndex);
+    return {
+      ...this.toRecurringRuleDTO(rule),
+      monthKey,
+      dueDate: `${monthKey}-${String(dueDay).padStart(2, '0')}`,
+      paid: Boolean(paidEntry),
+      paidEntryId: paidEntry?.id ?? null,
+    };
+  }
+
+  private assertRecurringAmount(amountCents: number): void {
+    try {
+      assertSafeCents(amountCents, 'amountCents');
+    } catch (err) {
+      throw new RepositoryError('VALIDATION', (err as Error).message);
+    }
+    if (amountCents <= 0) {
+      throw new RepositoryError('VALIDATION', 'amountCents must be positive');
+    }
+  }
+
+  private assertDueDay(dueDay: number): void {
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
+      throw new RepositoryError('VALIDATION', 'dueDay must be an integer between 1 and 31');
+    }
+  }
+
+  async listRecurringRules(
+    workspaceId: string,
+    userId: string,
+    monthKey?: string
+  ): Promise<RecurringRuleWithStatusDTO[]> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) return [];
+    const month = monthKey ?? currentMonthKey();
+    this.validateMonthKey(month);
+    return this.recurringRules
+      .filter((rule) => rule.workspaceId === workspaceId)
+      .sort(
+        (left, right) =>
+          left.dueDay - right.dueDay ||
+          left.name.localeCompare(right.name, 'pt-BR') ||
+          left.id.localeCompare(right.id)
+      )
+      .map((rule) => this.toRecurringRuleWithStatus(rule, month));
+  }
+
+  async createRecurringRule(
+    workspaceId: string,
+    userId: string,
+    input: CreateRecurringRuleInput
+  ): Promise<RecurringRuleDTO> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    const name = input.name.trim();
+    if (!name) throw new RepositoryError('VALIDATION', 'Recurring rule name is required');
+    const kind: RecurringRuleKind = input.kind ?? 'EXPENSE';
+    if (kind !== 'EXPENSE' && kind !== 'INCOME') {
+      throw new RepositoryError('VALIDATION', 'kind must be EXPENSE or INCOME');
+    }
+    this.assertRecurringAmount(input.amountCents);
+    this.assertDueDay(input.dueDay);
+    const account = this.requireWritableAccount(input.accountId, workspaceId, userId);
+    const categoryId = input.categoryId ?? null;
+    if (categoryId) this.requireCategory(workspaceId, categoryId);
+
+    const now = new Date().toISOString();
+    const rule: StoredRecurringRule = {
+      id: `rec_${crypto.randomUUID().slice(0, 8)}`,
+      workspaceId,
+      accountId: account.id,
+      categoryId,
+      name,
+      kind,
+      amountCents: input.amountCents,
+      dueDay: input.dueDay,
+      isActive: input.isActive ?? true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.recurringRules.push(rule);
+    return this.toRecurringRuleDTO(rule);
+  }
+
+  async updateRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string,
+    input: UpdateRecurringRuleInput
+  ): Promise<RecurringRuleDTO | null> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    const rule = this.recurringRules.find(
+      (candidate) => candidate.id === ruleId && candidate.workspaceId === workspaceId
+    );
+    if (!rule) return null;
+
+    if (input.accountId !== undefined) {
+      const account = this.requireWritableAccount(input.accountId, workspaceId, userId);
+      rule.accountId = account.id;
+    }
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (!name) throw new RepositoryError('VALIDATION', 'Recurring rule name is required');
+      rule.name = name;
+    }
+    if (input.kind !== undefined) {
+      if (input.kind !== 'EXPENSE' && input.kind !== 'INCOME') {
+        throw new RepositoryError('VALIDATION', 'kind must be EXPENSE or INCOME');
+      }
+      rule.kind = input.kind;
+    }
+    if (input.amountCents !== undefined) {
+      this.assertRecurringAmount(input.amountCents);
+      rule.amountCents = input.amountCents;
+    }
+    if (input.dueDay !== undefined) {
+      this.assertDueDay(input.dueDay);
+      rule.dueDay = input.dueDay;
+    }
+    if (input.isActive !== undefined) rule.isActive = input.isActive;
+    if (input.categoryId !== undefined) {
+      if (input.categoryId === null) {
+        rule.categoryId = null;
+      } else {
+        this.requireCategory(workspaceId, input.categoryId);
+        rule.categoryId = input.categoryId;
+      }
+    }
+    rule.updatedAt = new Date().toISOString();
+    return this.toRecurringRuleDTO(rule);
+  }
+
+  async deleteRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string
+  ): Promise<boolean> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    const index = this.recurringRules.findIndex(
+      (rule) => rule.id === ruleId && rule.workspaceId === workspaceId
+    );
+    if (index < 0) return false;
+    this.recurringRules.splice(index, 1);
+    // Mirrors the ON DELETE SET NULL foreign key on ledger_entries.
+    for (const entry of this.ledger) {
+      if (entry.recurringRuleId === ruleId) entry.recurringRuleId = null;
+    }
+    return true;
+  }
+
+  async payRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string,
+    monthKey: string
+  ): Promise<PayRecurringRuleResult> {
+    this.validateMonthKey(monthKey);
+    this.requireWorkspaceMember(workspaceId, userId);
+    const rule = this.recurringRules.find(
+      (candidate) => candidate.id === ruleId && candidate.workspaceId === workspaceId
+    );
+    if (!rule) throw new RepositoryError('NOT_FOUND', 'Recurring rule not found');
+    if (!rule.isActive) throw new RepositoryError('VALIDATION', 'Recurring rule is not active');
+    const account = this.requireWritableAccount(rule.accountId, workspaceId, userId);
+    if (rule.categoryId) this.requireCategory(workspaceId, rule.categoryId);
+    const alreadyPaid = this.ledger.find(
+      (entry) =>
+        entry.recurringRuleId === rule.id &&
+        entry.recurringMonth === monthKey &&
+        entry.status !== 'VOID'
+    );
+    if (alreadyPaid) {
+      throw new RepositoryError(
+        'CONFLICT',
+        `Recurring rule "${rule.name}" is already paid for ${monthKey}`
+      );
+    }
+
+    const year = Number(monthKey.slice(0, 4));
+    const monthIndex = Number(monthKey.slice(5, 7)) - 1;
+    const day = clampCycleDay(rule.dueDay, year, monthIndex);
+    const occurredAt = new Date(Date.UTC(year, monthIndex, day, 12, 0, 0)).toISOString();
+    const signedAmountCents = rule.kind === 'INCOME' ? rule.amountCents : -rule.amountCents;
+    const now = new Date().toISOString();
+
+    const entry: StoredLedgerEntry = {
+      id: `led_${crypto.randomUUID().slice(0, 8)}`,
+      workspaceId,
+      accountId: account.id,
+      type: rule.kind,
+      amountCents: signedAmountCents,
+      description: rule.name,
+      createdById: userId,
+      createdAt: now,
+      occurredAt,
+      categoryId: rule.categoryId,
+      status: 'CLEARED',
+      installmentPlanId: null,
+      installmentIndex: null,
+      installmentTotal: null,
+      transferGroupId: null,
+      externalId: null,
+      importHash: null,
+      attachmentRef: null,
+      recurringRuleId: rule.id,
+      recurringMonth: monthKey,
+    };
+    this.ledger.push(entry);
+    account.currentBalanceCents += signedAmountCents;
+    if (rule.categoryId) this.upsertPayeeRule(workspaceId, rule.name, rule.categoryId);
+
+    return {
+      entry: this.toLedgerDTO(entry),
+      rule: this.toRecurringRuleWithStatus(rule, monthKey),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Projection context & saved scenarios
+  // -------------------------------------------------------------------------
+
+  async getProjectionContext(workspaceId: string, userId: string): Promise<ProjectionContextDTO> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) {
+      return {
+        startingCashCents: 0,
+        recurringEarningsCents: 0,
+        recurringSpendingCents: 0,
+        scheduledInstallmentsByMonth: {},
+      };
+    }
+
+    const visibleAccounts = await this.listAccounts(workspaceId, userId);
+    const accountSummary = computeWorkspaceSummary(visibleAccounts);
+    let recurringEarningsCents = 0;
+    let recurringSpendingCents = 0;
+    for (const rule of this.recurringRules) {
+      if (rule.workspaceId !== workspaceId || !rule.isActive) continue;
+      if (rule.kind === 'INCOME') recurringEarningsCents += rule.amountCents;
+      else recurringSpendingCents += rule.amountCents;
+    }
+
+    const installmentsByMonth = new Map<string, number>();
+    for (const entry of this.ledger) {
+      if (
+        entry.workspaceId !== workspaceId ||
+        entry.status === 'VOID' ||
+        entry.type !== 'EXPENSE' ||
+        !entry.installmentPlanId
+      ) {
+        continue;
+      }
+      const monthKey = entry.occurredAt.slice(0, 7);
+      installmentsByMonth.set(
+        monthKey,
+        (installmentsByMonth.get(monthKey) ?? 0) + Math.abs(entry.amountCents)
+      );
+    }
+    const scheduledInstallmentsByMonth: Record<string, number> = {};
+    for (const monthKey of [...installmentsByMonth.keys()].sort()) {
+      scheduledInstallmentsByMonth[monthKey] = installmentsByMonth.get(monthKey)!;
+    }
+
+    try {
+      assertSafeCents(recurringEarningsCents, 'recurringEarningsCents');
+      assertSafeCents(recurringSpendingCents, 'recurringSpendingCents');
+      for (const cents of Object.values(scheduledInstallmentsByMonth)) {
+        assertSafeCents(cents, 'scheduledInstallmentsByMonth');
+      }
+    } catch (err) {
+      throw new RepositoryError('VALIDATION', (err as Error).message);
+    }
+
+    return {
+      startingCashCents: accountSummary.liquidCashCents - accountSummary.creditDebtCents,
+      recurringEarningsCents,
+      recurringSpendingCents,
+      scheduledInstallmentsByMonth,
+    };
+  }
+
+  private validateScenarioPatch(input: UpdateProjectionScenarioInput): void {
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (!name) throw new RepositoryError('VALIDATION', 'Scenario name is required');
+      if (name.length > 100) throw new RepositoryError('VALIDATION', 'Scenario name is too long');
+    }
+    if (input.syncAccounts !== undefined && typeof input.syncAccounts !== 'boolean') {
+      throw new RepositoryError('VALIDATION', 'syncAccounts must be a boolean');
+    }
+    try {
+      validateProjectionScenarioFields(input);
+    } catch (err) {
+      throw new RepositoryError('VALIDATION', (err as Error).message);
+    }
+  }
+
+  private applyScenarioPatch(
+    scenario: StoredProjectionScenario,
+    input: UpdateProjectionScenarioInput
+  ): void {
+    if (input.name !== undefined) scenario.name = input.name.trim();
+    if (input.syncAccounts !== undefined) scenario.syncAccounts = input.syncAccounts;
+    if (input.startingCashCents !== undefined) scenario.startingCashCents = input.startingCashCents;
+    if (input.monthlyEarningsCents !== undefined) {
+      scenario.monthlyEarningsCents = input.monthlyEarningsCents;
+    }
+    if (input.monthlySpendingCents !== undefined) {
+      scenario.monthlySpendingCents = input.monthlySpendingCents;
+    }
+    if (input.earningsDeltaCents !== undefined) scenario.earningsDeltaCents = input.earningsDeltaCents;
+    if (input.spendingDeltaCents !== undefined) scenario.spendingDeltaCents = input.spendingDeltaCents;
+    if (input.oneTimeShockCents !== undefined) scenario.oneTimeShockCents = input.oneTimeShockCents;
+    if (input.shockMonth !== undefined) scenario.shockMonth = input.shockMonth;
+    if (input.overrides !== undefined) scenario.overrides = cloneOverrides(input.overrides);
+  }
+
+  private toProjectionScenarioDTO(scenario: StoredProjectionScenario): ProjectionScenarioDTO {
+    return { ...scenario, overrides: cloneOverrides(scenario.overrides) };
+  }
+
+  async listProjectionScenarios(
+    workspaceId: string,
+    userId: string
+  ): Promise<ProjectionScenarioDTO[]> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) return [];
+    return this.projectionScenarios
+      .filter((scenario) => scenario.workspaceId === workspaceId)
+      .sort(
+        (left, right) =>
+          left.createdAt.localeCompare(right.createdAt) ||
+          left.name.localeCompare(right.name, 'pt-BR') ||
+          left.id.localeCompare(right.id)
+      )
+      .map((scenario) => this.toProjectionScenarioDTO(scenario));
+  }
+
+  async createProjectionScenario(
+    workspaceId: string,
+    userId: string,
+    input: SaveProjectionScenarioInput
+  ): Promise<ProjectionScenarioDTO> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    this.validateScenarioPatch(input);
+    const name = (input.name ?? '').trim();
+    if (!name) throw new RepositoryError('VALIDATION', 'Scenario name is required');
+    const now = new Date().toISOString();
+    const existing = this.projectionScenarios.find(
+      (scenario) => scenario.workspaceId === workspaceId && scenario.name === name
+    );
+    if (existing) {
+      this.applyScenarioPatch(existing, input);
+      existing.updatedAt = now;
+      return this.toProjectionScenarioDTO(existing);
+    }
+
+    const scenario: StoredProjectionScenario = {
+      id: `scn_${crypto.randomUUID().slice(0, 8)}`,
+      workspaceId,
+      name,
+      syncAccounts: input.syncAccounts ?? true,
+      startingCashCents: input.startingCashCents ?? 0,
+      monthlyEarningsCents: input.monthlyEarningsCents ?? 0,
+      monthlySpendingCents: input.monthlySpendingCents ?? 0,
+      earningsDeltaCents: input.earningsDeltaCents ?? 0,
+      spendingDeltaCents: input.spendingDeltaCents ?? 0,
+      oneTimeShockCents: input.oneTimeShockCents ?? 0,
+      shockMonth: input.shockMonth ?? null,
+      overrides: cloneOverrides(input.overrides),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.projectionScenarios.push(scenario);
+    return this.toProjectionScenarioDTO(scenario);
+  }
+
+  async updateProjectionScenario(
+    scenarioId: string,
+    workspaceId: string,
+    userId: string,
+    input: UpdateProjectionScenarioInput
+  ): Promise<ProjectionScenarioDTO | null> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    this.validateScenarioPatch(input);
+    const scenario = this.projectionScenarios.find(
+      (candidate) => candidate.id === scenarioId && candidate.workspaceId === workspaceId
+    );
+    if (!scenario) return null;
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (
+        this.projectionScenarios.some(
+          (candidate) =>
+            candidate.id !== scenarioId &&
+            candidate.workspaceId === workspaceId &&
+            candidate.name === name
+        )
+      ) {
+        throw new RepositoryError('CONFLICT', `A scenario named "${name}" already exists`);
+      }
+    }
+    this.applyScenarioPatch(scenario, input);
+    scenario.updatedAt = new Date().toISOString();
+    return this.toProjectionScenarioDTO(scenario);
+  }
+
+  async deleteProjectionScenario(
+    scenarioId: string,
+    workspaceId: string,
+    userId: string
+  ): Promise<boolean> {
+    this.requireWorkspaceMember(workspaceId, userId);
+    const index = this.projectionScenarios.findIndex(
+      (scenario) => scenario.id === scenarioId && scenario.workspaceId === workspaceId
+    );
+    if (index < 0) return false;
+    this.projectionScenarios.splice(index, 1);
+    return true;
   }
 }

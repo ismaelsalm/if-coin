@@ -110,7 +110,7 @@ function iconFor(type: Account['type']) {
           Concilie extratos bancários com seu livro-razão e gerencie delegações entre espaços.
         </p>
       </div>
-      <UiButton variant="primary" @click="openCreate">
+      <UiButton variant="success" @click="openCreate">
         <Plus class="w-4 h-4" />
         <span>Nova Conta</span>
       </UiButton>

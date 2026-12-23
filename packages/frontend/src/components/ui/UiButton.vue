@@ -2,7 +2,7 @@
 import { cn } from '@/lib/utils';
 
 interface Props {
-  variant?: 'primary' | 'secondary' | 'destructive' | 'ghost';
+  variant?: 'primary' | 'success' | 'secondary' | 'destructive' | 'ghost';
   size?: 'sm' | 'md' | 'icon';
   type?: 'button' | 'submit' | 'reset';
   disabled?: boolean;
@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<Props>(), {
 const variantClasses: Record<NonNullable<Props['variant']>, string> = {
   primary:
     'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 border border-transparent',
+  success:
+    'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container hover:bg-emerald-200 dark:hover:bg-emerald-950 border border-transparent',
   secondary:
     'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high',
   destructive:

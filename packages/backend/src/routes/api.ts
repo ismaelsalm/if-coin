@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ACCOUNT_TYPES, CATEGORY_KINDS } from '../db/schema.js';
 import { CliParseError, parseCliCommand } from '../domain/cli-parser.js';
@@ -143,10 +143,132 @@ const commitImportSchema = z.object({
     .max(5000),
 });
 
+const monthKeySchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/, 'month must use YYYY-MM format');
+
+const budgetsQuerySchema = z.object({
+  month: monthKeySchema.optional(),
+});
+
+const upsertBudgetSchema = z.object({
+  categoryId: z.string().trim().min(1),
+  monthKey: monthKeySchema,
+  limitCents: z.number().int().safe().nonnegative(),
+});
+
+const copyPreviousBudgetsSchema = z.object({
+  monthKey: monthKeySchema,
+  overwrite: z.boolean().optional(),
+});
+
+const recurringKindSchema = z.enum(['EXPENSE', 'INCOME']);
+
+const createRecurringSchema = z.object({
+  accountId: z.string().trim().min(1),
+  categoryId: z.string().trim().min(1).nullable().optional(),
+  name: z.string().trim().min(1).max(120),
+  kind: recurringKindSchema.optional(),
+  amountCents: z.number().int().safe().positive(),
+  dueDay: z.number().int().min(1).max(31),
+  isActive: z.boolean().optional(),
+});
+
+const updateRecurringSchema = z
+  .object({
+    accountId: z.string().trim().min(1).optional(),
+    categoryId: z.string().trim().min(1).nullable().optional(),
+    name: z.string().trim().min(1).max(120).optional(),
+    kind: recurringKindSchema.optional(),
+    amountCents: z.number().int().safe().positive().optional(),
+    dueDay: z.number().int().min(1).max(31).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one recurring field must be provided',
+  });
+
+const recurringQuerySchema = z.object({
+  month: monthKeySchema.optional(),
+});
+
+const payRecurringSchema = z.object({
+  monthKey: monthKeySchema,
+});
+
+const monthlyOverrideSchema = z
+  .object({
+    startCents: z.number().int().safe().optional(),
+    earningsCents: z.number().int().safe().optional(),
+    plannedSpendCents: z.number().int().safe().optional(),
+    installmentsCents: z.number().int().safe().optional(),
+    simulationDeltaCents: z.number().int().safe().optional(),
+  })
+  .strict();
+
+const monthOverridesSchema = z.record(monthKeySchema, monthlyOverrideSchema);
+
+const saveScenarioSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  syncAccounts: z.boolean().optional(),
+  startingCashCents: z.number().int().safe().optional(),
+  monthlyEarningsCents: z.number().int().safe().optional(),
+  monthlySpendingCents: z.number().int().safe().optional(),
+  earningsDeltaCents: z.number().int().safe().optional(),
+  spendingDeltaCents: z.number().int().safe().optional(),
+  oneTimeShockCents: z.number().int().safe().optional(),
+  shockMonth: monthKeySchema.nullable().optional(),
+  overrides: monthOverridesSchema.optional(),
+});
+
+const updateScenarioSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+    syncAccounts: z.boolean().optional(),
+    startingCashCents: z.number().int().safe().optional(),
+    monthlyEarningsCents: z.number().int().safe().optional(),
+    monthlySpendingCents: z.number().int().safe().optional(),
+    earningsDeltaCents: z.number().int().safe().optional(),
+    spendingDeltaCents: z.number().int().safe().optional(),
+    oneTimeShockCents: z.number().int().safe().optional(),
+    shockMonth: monthKeySchema.nullable().optional(),
+    overrides: monthOverridesSchema.optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one scenario field must be provided',
+  });
+
 function getWorkspaceHeader(req: FastifyRequest): string | null {
   const raw = req.headers['x-workspace-id'];
   if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
   return null;
+}
+
+function currentMonthKey(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+/**
+ * Resolves the active workspace header and verifies membership.
+ * Sends the 400/403 response itself and returns null when access is not allowed.
+ */
+async function resolveWorkspaceContext(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  repo: IfcoinRepository
+): Promise<{ workspaceId: string; userId: string } | null> {
+  const workspaceId = getWorkspaceHeader(req);
+  if (!workspaceId) {
+    reply.status(400).send({ error: 'Missing X-Workspace-Id header' });
+    return null;
+  }
+  const user = await repo.getDefaultUser();
+  if (!(await repo.hasWorkspaceAccess(workspaceId, user.id))) {
+    reply.status(403).send({ error: 'Forbidden workspace access' });
+    return null;
+  }
+  return { workspaceId, userId: user.id };
 }
 
 async function readStatementUpload(req: FastifyRequest): Promise<{
@@ -612,4 +734,181 @@ export function registerApiRoutes(app: FastifyInstance, repo: IfcoinRepository) 
     });
     return reply.status(201).send(result);
   });
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Monthly budgets
+  // -------------------------------------------------------------------------
+
+  app.get('/api/v1/budgets', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = budgetsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid budget filters', details: parsed.error.issues });
+    }
+    return repo.listBudgets(
+      context.workspaceId,
+      context.userId,
+      parsed.data.month ?? currentMonthKey()
+    );
+  });
+
+  app.put('/api/v1/budgets', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = upsertBudgetSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid budget payload', details: parsed.error.issues });
+    }
+    return repo.upsertBudget(context.workspaceId, context.userId, parsed.data);
+  });
+
+  app.post('/api/v1/budgets/copy-previous', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = copyPreviousBudgetsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .status(400)
+        .send({ error: 'Invalid copy-previous payload', details: parsed.error.issues });
+    }
+    return repo.copyBudgetsFromPreviousMonth(context.workspaceId, context.userId, parsed.data);
+  });
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Recurring rules
+  // -------------------------------------------------------------------------
+
+  app.get('/api/v1/recurring', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = recurringQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid recurring filters', details: parsed.error.issues });
+    }
+    return repo.listRecurringRules(context.workspaceId, context.userId, parsed.data.month);
+  });
+
+  app.post('/api/v1/recurring', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = createRecurringSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid recurring payload', details: parsed.error.issues });
+    }
+    const created = await repo.createRecurringRule(context.workspaceId, context.userId, parsed.data);
+    return reply.status(201).send(created);
+  });
+
+  app.put<{ Params: { id: string } }>('/api/v1/recurring/:id', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = updateRecurringSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .status(400)
+        .send({ error: 'Invalid recurring update', details: parsed.error.issues });
+    }
+    const updated = await repo.updateRecurringRule(
+      req.params.id,
+      context.workspaceId,
+      context.userId,
+      parsed.data
+    );
+    if (!updated) return reply.status(404).send({ error: 'Recurring rule not found' });
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/v1/recurring/:id', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const deleted = await repo.deleteRecurringRule(
+      req.params.id,
+      context.workspaceId,
+      context.userId
+    );
+    if (!deleted) return reply.status(404).send({ error: 'Recurring rule not found' });
+    return reply.status(204).send();
+  });
+
+  app.post<{ Params: { id: string } }>('/api/v1/recurring/:id/pay', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = payRecurringSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid recurring pay payload', details: parsed.error.issues });
+    }
+    const result = await repo.payRecurringRule(
+      req.params.id,
+      context.workspaceId,
+      context.userId,
+      parsed.data.monthKey
+    );
+    return reply.status(201).send(result);
+  });
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Projection context & saved scenarios
+  // -------------------------------------------------------------------------
+
+  app.get('/api/v1/projection/context', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    return repo.getProjectionContext(context.workspaceId, context.userId);
+  });
+
+  app.get('/api/v1/projection/scenarios', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    return repo.listProjectionScenarios(context.workspaceId, context.userId);
+  });
+
+  app.post('/api/v1/projection/scenarios', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = saveScenarioSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid scenario payload', details: parsed.error.issues });
+    }
+    const scenario = await repo.createProjectionScenario(
+      context.workspaceId,
+      context.userId,
+      parsed.data
+    );
+    return reply.status(201).send(scenario);
+  });
+
+  app.put<{ Params: { id: string } }>('/api/v1/projection/scenarios/:id', async (req, reply) => {
+    const context = await resolveWorkspaceContext(req, reply, repo);
+    if (!context) return reply;
+    const parsed = updateScenarioSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .status(400)
+        .send({ error: 'Invalid scenario update', details: parsed.error.issues });
+    }
+    const updated = await repo.updateProjectionScenario(
+      req.params.id,
+      context.workspaceId,
+      context.userId,
+      parsed.data
+    );
+    if (!updated) return reply.status(404).send({ error: 'Scenario not found' });
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/v1/projection/scenarios/:id',
+    async (req, reply) => {
+      const context = await resolveWorkspaceContext(req, reply, repo);
+      if (!context) return reply;
+      const deleted = await repo.deleteProjectionScenario(
+        req.params.id,
+        context.workspaceId,
+        context.userId
+      );
+      if (!deleted) return reply.status(404).send({ error: 'Scenario not found' });
+      return reply.status(204).send();
+    }
+  );
 }

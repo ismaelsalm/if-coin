@@ -274,7 +274,7 @@ async function handleSubmit() {
 
       <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-sm">
         <UiButton variant="secondary" @click="emit('close')">Cancelar</UiButton>
-        <UiButton variant="primary" type="submit" :disabled="submitting">
+        <UiButton variant="success" type="submit" :disabled="submitting">
           {{ submitting ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Conta' }}
         </UiButton>
       </footer>

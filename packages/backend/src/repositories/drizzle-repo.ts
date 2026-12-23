@@ -23,7 +23,10 @@ import {
   envelopes,
   installmentPlans,
   ledgerEntries,
+  monthlyBudgets,
   payeeRules,
+  projectionScenarios,
+  recurringRules,
   users,
   workspaceMembers,
   workspaces,
@@ -35,7 +38,9 @@ import {
 } from '../domain/categorizer.js';
 import {
   assertSafeCents,
+  clampCycleDay,
   computeReconciliationDiff,
+  computeWorkspaceSummary,
   validateInitialBalance,
 } from '../domain/finance.js';
 import { computeImportHash } from '../domain/importer/hash.js';
@@ -44,9 +49,15 @@ import {
   computeInstallmentDates,
   splitInstallmentsCents,
 } from '../domain/installments.js';
+import {
+  addMonths,
+  isValidMonthKey,
+  validateProjectionScenarioFields,
+} from '../domain/projection.js';
 import type {
   AccountDTO,
   AccountDelegationDTO,
+  BudgetStatusDTO,
   CategoryDTO,
   CategorySuggestionDTO,
   CommitImportInput,
@@ -56,9 +67,12 @@ import type {
   CreateEnvelopeInput,
   CreateLedgerEntryInput,
   CreateLedgerEntryResult,
+  CreateRecurringRuleInput,
   CreateTransferInput,
   CreateTransferResult,
   CreateWorkspaceInput,
+  CopyBudgetsResult,
+  CopyPreviousBudgetsInput,
   DelegateAccountInput,
   EnvelopeDTO,
   IfcoinRepository,
@@ -70,11 +84,21 @@ import type {
   LedgerEntryDTO,
   LedgerQueryFilters,
   LedgerQueryResult,
+  MonthOverrides,
+  PayRecurringRuleResult,
   PayeeRuleDTO,
+  ProjectionContextDTO,
+  ProjectionScenarioDTO,
   ReconcileCheckInput,
+  RecurringRuleDTO,
+  RecurringRuleWithStatusDTO,
+  SaveProjectionScenarioInput,
   UpdateAccountInput,
   UpdateEnvelopeInput,
   UpdateLedgerEntryInput,
+  UpdateProjectionScenarioInput,
+  UpdateRecurringRuleInput,
+  UpsertBudgetInput,
   UserDTO,
   WorkspaceDTO,
 } from './types.js';
@@ -86,6 +110,9 @@ type AccountRow = typeof accounts.$inferSelect;
 type LedgerEntryRow = typeof ledgerEntries.$inferSelect;
 type InstallmentPlanRow = typeof installmentPlans.$inferSelect;
 type PayeeRuleRow = typeof payeeRules.$inferSelect;
+type BudgetRow = typeof monthlyBudgets.$inferSelect;
+type RecurringRuleRow = typeof recurringRules.$inferSelect;
+type ProjectionScenarioRow = typeof projectionScenarios.$inferSelect;
 
 function toLedgerEntryDTO(
   row: LedgerEntryRow,
@@ -113,6 +140,8 @@ function toLedgerEntryDTO(
     externalId: row.externalId,
     importHash: row.importHash,
     attachmentRef: row.attachmentRef,
+    recurringRuleId: row.recurringRuleId,
+    recurringMonth: row.recurringMonth,
   };
 }
 
@@ -184,6 +213,128 @@ function isUniqueViolation(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const candidate = error as { code?: unknown; cause?: { code?: unknown } };
   return candidate.code === '23505' || candidate.cause?.code === '23505';
+}
+
+function toValidationError(error: unknown): RepositoryError {
+  if (error instanceof RepositoryError) return error;
+  return new RepositoryError(
+    'VALIDATION',
+    error instanceof Error ? error.message : 'Invalid input'
+  );
+}
+
+function assertMonthKey(monthKey: string, label = 'monthKey'): void {
+  if (!isValidMonthKey(monthKey)) {
+    throw new RepositoryError('VALIDATION', `${label} must use YYYY-MM format`);
+  }
+}
+
+function monthRangeUtc(monthKey: string): { start: Date; end: Date; year: number; monthIndex: number } {
+  const year = Number(monthKey.slice(0, 4));
+  const monthIndex = Number(monthKey.slice(5, 7)) - 1;
+  return {
+    start: new Date(Date.UTC(year, monthIndex, 1)),
+    end: new Date(Date.UTC(year, monthIndex + 1, 1)),
+    year,
+    monthIndex,
+  };
+}
+
+function currentMonthKeyUtc(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function cloneOverrides(overrides?: MonthOverrides): MonthOverrides {
+  return JSON.parse(JSON.stringify(overrides ?? {})) as MonthOverrides;
+}
+
+function parseScenarioOverrides(json: string): MonthOverrides {
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as MonthOverrides;
+    }
+  } catch {
+    // Corrupt override payloads degrade to an empty map instead of breaking scenario listing.
+  }
+  return {};
+}
+
+function toBudgetStatusDTO(
+  category: { id: string; name: string; color: string | null },
+  budget: BudgetRow | null,
+  spentCents: number,
+  monthKey: string
+): BudgetStatusDTO {
+  return {
+    categoryId: category.id,
+    categoryName: category.name,
+    categoryColor: category.color,
+    monthKey,
+    budgetId: budget?.id ?? null,
+    limitCents: budget?.limitCents ?? null,
+    spentCents,
+    remainingCents: budget ? budget.limitCents - spentCents : null,
+  };
+}
+
+function toRecurringRuleDTO(
+  row: RecurringRuleRow,
+  accountName: string,
+  categoryName: string | null
+): RecurringRuleDTO {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    accountId: row.accountId,
+    accountName,
+    categoryId: row.categoryId,
+    categoryName,
+    name: row.name,
+    kind: row.kind,
+    amountCents: row.amountCents,
+    dueDay: row.dueDay,
+    isActive: row.isActive,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toRecurringRuleWithStatusDTO(
+  row: RecurringRuleRow,
+  accountName: string,
+  categoryName: string | null,
+  monthKey: string,
+  paidEntryId: string | null
+): RecurringRuleWithStatusDTO {
+  const { year, monthIndex } = monthRangeUtc(monthKey);
+  const dueDay = clampCycleDay(row.dueDay, year, monthIndex);
+  return {
+    ...toRecurringRuleDTO(row, accountName, categoryName),
+    monthKey,
+    dueDate: `${monthKey}-${String(dueDay).padStart(2, '0')}`,
+    paid: paidEntryId !== null,
+    paidEntryId,
+  };
+}
+
+function toProjectionScenarioDTO(row: ProjectionScenarioRow): ProjectionScenarioDTO {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    syncAccounts: row.syncAccounts,
+    startingCashCents: row.startingCashCents,
+    monthlyEarningsCents: row.monthlyEarningsCents,
+    monthlySpendingCents: row.monthlySpendingCents,
+    earningsDeltaCents: row.earningsDeltaCents,
+    spendingDeltaCents: row.spendingDeltaCents,
+    oneTimeShockCents: row.oneTimeShockCents,
+    shockMonth: row.shockMonth,
+    overrides: parseScenarioOverrides(row.monthOverridesJson),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }
 
 export class DrizzleIfcoinRepository implements IfcoinRepository {
@@ -1698,5 +1849,713 @@ export class DrizzleIfcoinRepository implements IfcoinRepository {
       totalAmountCents: result.totalAmountCents,
       entries: await this.ledgerEntriesByIds(result.ids, input.workspaceId),
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Monthly budgets
+  // -------------------------------------------------------------------------
+
+  private async spentByCategory(
+    workspaceId: string,
+    monthKey: string
+  ): Promise<Map<string, number>> {
+    const { start, end } = monthRangeUtc(monthKey);
+    const rows = await this.db
+      .select({ categoryId: ledgerEntries.categoryId, amountCents: ledgerEntries.amountCents })
+      .from(ledgerEntries)
+      .where(
+        and(
+          eq(ledgerEntries.workspaceId, workspaceId),
+          eq(ledgerEntries.type, 'EXPENSE'),
+          ne(ledgerEntries.status, 'VOID'),
+          gte(ledgerEntries.occurredAt, start),
+          lt(ledgerEntries.occurredAt, end),
+          isNotNull(ledgerEntries.categoryId)
+        )
+      );
+    const spent = new Map<string, number>();
+    for (const row of rows) {
+      if (!row.categoryId) continue;
+      spent.set(row.categoryId, (spent.get(row.categoryId) ?? 0) + Math.abs(row.amountCents));
+    }
+    return spent;
+  }
+
+  async listBudgets(
+    workspaceId: string,
+    userId: string,
+    monthKey: string
+  ): Promise<BudgetStatusDTO[]> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) return [];
+    assertMonthKey(monthKey);
+    const [categoryRows, budgetRows, spent] = await Promise.all([
+      this.db
+        .select()
+        .from(categories)
+        .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, 'EXPENSE')))
+        .orderBy(asc(categories.name)),
+      this.db
+        .select()
+        .from(monthlyBudgets)
+        .where(
+          and(eq(monthlyBudgets.workspaceId, workspaceId), eq(monthlyBudgets.monthKey, monthKey))
+        ),
+      this.spentByCategory(workspaceId, monthKey),
+    ]);
+    const budgetByCategory = new Map(budgetRows.map((row) => [row.categoryId, row]));
+    return categoryRows.map((category) =>
+      toBudgetStatusDTO(
+        category,
+        budgetByCategory.get(category.id) ?? null,
+        spent.get(category.id) ?? 0,
+        monthKey
+      )
+    );
+  }
+
+  async upsertBudget(
+    workspaceId: string,
+    userId: string,
+    input: UpsertBudgetInput
+  ): Promise<BudgetStatusDTO> {
+    await this.requireWorkspaceAccess(this.db, workspaceId, userId);
+    assertMonthKey(input.monthKey);
+    const category = await this.requireCategory(this.db, workspaceId, input.categoryId);
+    if (category.kind !== 'EXPENSE') {
+      throw new RepositoryError('VALIDATION', 'Budgets can only target EXPENSE categories');
+    }
+    try {
+      assertSafeCents(input.limitCents, 'limitCents');
+    } catch (err) {
+      throw toValidationError(err);
+    }
+    if (input.limitCents < 0) {
+      throw new RepositoryError('VALIDATION', 'limitCents must be non-negative');
+    }
+
+    const now = new Date();
+    const [row] = await this.db
+      .insert(monthlyBudgets)
+      .values({
+        id: `bud_${crypto.randomUUID().slice(0, 8)}`,
+        workspaceId,
+        categoryId: input.categoryId,
+        monthKey: input.monthKey,
+        limitCents: input.limitCents,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [
+          monthlyBudgets.workspaceId,
+          monthlyBudgets.categoryId,
+          monthlyBudgets.monthKey,
+        ],
+        set: { limitCents: input.limitCents, updatedAt: now },
+      })
+      .returning();
+    const spent = await this.spentByCategory(workspaceId, input.monthKey);
+    return toBudgetStatusDTO(
+      category,
+      row,
+      spent.get(input.categoryId) ?? 0,
+      input.monthKey
+    );
+  }
+
+  async copyBudgetsFromPreviousMonth(
+    workspaceId: string,
+    userId: string,
+    input: CopyPreviousBudgetsInput
+  ): Promise<CopyBudgetsResult> {
+    await this.requireWorkspaceAccess(this.db, workspaceId, userId);
+    assertMonthKey(input.monthKey);
+    const sourceMonthKey = addMonths(input.monthKey, -1);
+    const copiedCount = await this.db.transaction(async (tx) => {
+      const source = await tx
+        .select()
+        .from(monthlyBudgets)
+        .where(
+          and(
+            eq(monthlyBudgets.workspaceId, workspaceId),
+            eq(monthlyBudgets.monthKey, sourceMonthKey)
+          )
+        );
+      if (source.length === 0) return 0;
+
+      const categoryRows = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.workspaceId, workspaceId));
+      const validCategories = new Set(categoryRows.map((row) => row.id));
+      const target = await tx
+        .select()
+        .from(monthlyBudgets)
+        .where(
+          and(
+            eq(monthlyBudgets.workspaceId, workspaceId),
+            eq(monthlyBudgets.monthKey, input.monthKey)
+          )
+        );
+      const targetByCategory = new Map(target.map((row) => [row.categoryId, row]));
+      const now = new Date();
+      let count = 0;
+
+      for (const sourceBudget of source) {
+        if (!validCategories.has(sourceBudget.categoryId)) continue;
+        const existing = targetByCategory.get(sourceBudget.categoryId);
+        if (existing) {
+          if (input.overwrite) {
+            await tx
+              .update(monthlyBudgets)
+              .set({ limitCents: sourceBudget.limitCents, updatedAt: now })
+              .where(eq(monthlyBudgets.id, existing.id));
+            count += 1;
+          }
+          continue;
+        }
+        const inserted = await tx
+          .insert(monthlyBudgets)
+          .values({
+            id: `bud_${crypto.randomUUID().slice(0, 8)}`,
+            workspaceId,
+            categoryId: sourceBudget.categoryId,
+            monthKey: input.monthKey,
+            limitCents: sourceBudget.limitCents,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .onConflictDoNothing()
+          .returning({ id: monthlyBudgets.id });
+        if (inserted.length > 0) count += 1;
+      }
+      return count;
+    });
+
+    return { monthKey: input.monthKey, sourceMonthKey, copiedCount };
+  }
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Recurring rules
+  // -------------------------------------------------------------------------
+
+  private async hydrateRecurringRule(
+    executor: DbExecutor,
+    row: RecurringRuleRow
+  ): Promise<RecurringRuleDTO> {
+    const [joined] = await executor
+      .select({ accountName: accounts.name, categoryName: categories.name })
+      .from(recurringRules)
+      .innerJoin(accounts, eq(recurringRules.accountId, accounts.id))
+      .leftJoin(categories, eq(recurringRules.categoryId, categories.id))
+      .where(eq(recurringRules.id, row.id))
+      .limit(1);
+    return toRecurringRuleDTO(row, joined?.accountName ?? 'Conta', joined?.categoryName ?? null);
+  }
+
+  private validateRecurringFields(input: {
+    name?: string;
+    kind?: string;
+    amountCents?: number;
+    dueDay?: number;
+    isActive?: boolean;
+  }): void {
+    if (input.name !== undefined && !input.name.trim()) {
+      throw new RepositoryError('VALIDATION', 'Recurring rule name is required');
+    }
+    if (input.kind !== undefined && input.kind !== 'EXPENSE' && input.kind !== 'INCOME') {
+      throw new RepositoryError('VALIDATION', 'kind must be EXPENSE or INCOME');
+    }
+    if (input.amountCents !== undefined) {
+      try {
+        assertSafeCents(input.amountCents, 'amountCents');
+      } catch (err) {
+        throw toValidationError(err);
+      }
+      if (input.amountCents <= 0) {
+        throw new RepositoryError('VALIDATION', 'amountCents must be positive');
+      }
+    }
+    if (
+      input.dueDay !== undefined &&
+      (!Number.isInteger(input.dueDay) || input.dueDay < 1 || input.dueDay > 31)
+    ) {
+      throw new RepositoryError('VALIDATION', 'dueDay must be an integer between 1 and 31');
+    }
+    if (input.isActive !== undefined && typeof input.isActive !== 'boolean') {
+      throw new RepositoryError('VALIDATION', 'isActive must be a boolean');
+    }
+  }
+
+  async listRecurringRules(
+    workspaceId: string,
+    userId: string,
+    monthKey?: string
+  ): Promise<RecurringRuleWithStatusDTO[]> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) return [];
+    const month = monthKey ?? currentMonthKeyUtc();
+    assertMonthKey(month);
+    const rows = await this.db
+      .select({
+        rule: recurringRules,
+        accountName: accounts.name,
+        categoryName: categories.name,
+      })
+      .from(recurringRules)
+      .innerJoin(accounts, eq(recurringRules.accountId, accounts.id))
+      .leftJoin(categories, eq(recurringRules.categoryId, categories.id))
+      .where(eq(recurringRules.workspaceId, workspaceId))
+      .orderBy(asc(recurringRules.dueDay), asc(recurringRules.name), asc(recurringRules.id));
+    const paidRows = await this.db
+      .select({ id: ledgerEntries.id, recurringRuleId: ledgerEntries.recurringRuleId })
+      .from(ledgerEntries)
+      .where(
+        and(
+          eq(ledgerEntries.workspaceId, workspaceId),
+          eq(ledgerEntries.recurringMonth, month),
+          ne(ledgerEntries.status, 'VOID'),
+          isNotNull(ledgerEntries.recurringRuleId)
+        )
+      );
+    const paidByRule = new Map<string, string>();
+    for (const row of paidRows) {
+      if (row.recurringRuleId) paidByRule.set(row.recurringRuleId, row.id);
+    }
+    return rows.map((row) =>
+      toRecurringRuleWithStatusDTO(
+        row.rule,
+        row.accountName,
+        row.categoryName,
+        month,
+        paidByRule.get(row.rule.id) ?? null
+      )
+    );
+  }
+
+  async createRecurringRule(
+    workspaceId: string,
+    userId: string,
+    input: CreateRecurringRuleInput
+  ): Promise<RecurringRuleDTO> {
+    this.validateRecurringFields(input);
+    const now = new Date();
+    const row = await this.db.transaction(async (tx) => {
+      const account = await this.requireAccount(tx, input.accountId, workspaceId, userId, {
+        write: true,
+      });
+      const categoryId = input.categoryId ?? null;
+      if (categoryId) await this.requireCategory(tx, workspaceId, categoryId);
+      const [created] = await tx
+        .insert(recurringRules)
+        .values({
+          id: `rec_${crypto.randomUUID().slice(0, 8)}`,
+          workspaceId,
+          accountId: account.id,
+          categoryId,
+          name: input.name.trim(),
+          kind: input.kind ?? 'EXPENSE',
+          amountCents: input.amountCents,
+          dueDay: input.dueDay,
+          isActive: input.isActive ?? true,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      return created;
+    });
+    return this.hydrateRecurringRule(this.db, row);
+  }
+
+  async updateRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string,
+    input: UpdateRecurringRuleInput
+  ): Promise<RecurringRuleDTO | null> {
+    this.validateRecurringFields(input);
+    const row = await this.db.transaction(async (tx) => {
+      await this.requireWorkspaceAccess(tx, workspaceId, userId);
+      const [existing] = await tx
+        .select()
+        .from(recurringRules)
+        .where(and(eq(recurringRules.id, ruleId), eq(recurringRules.workspaceId, workspaceId)))
+        .limit(1)
+        .for('update');
+      if (!existing) return null;
+
+      const patch: Partial<typeof recurringRules.$inferInsert> = {};
+      if (input.accountId !== undefined) {
+        const account = await this.requireAccount(tx, input.accountId, workspaceId, userId, {
+          write: true,
+        });
+        patch.accountId = account.id;
+      }
+      if (input.categoryId !== undefined) {
+        if (input.categoryId === null) {
+          patch.categoryId = null;
+        } else {
+          await this.requireCategory(tx, workspaceId, input.categoryId);
+          patch.categoryId = input.categoryId;
+        }
+      }
+      if (input.name !== undefined) patch.name = input.name.trim();
+      if (input.kind !== undefined) patch.kind = input.kind;
+      if (input.amountCents !== undefined) patch.amountCents = input.amountCents;
+      if (input.dueDay !== undefined) patch.dueDay = input.dueDay;
+      if (input.isActive !== undefined) patch.isActive = input.isActive;
+
+      const [updated] = await tx
+        .update(recurringRules)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(recurringRules.id, existing.id))
+        .returning();
+      return updated;
+    });
+    if (!row) return null;
+    return this.hydrateRecurringRule(this.db, row);
+  }
+
+  async deleteRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string
+  ): Promise<boolean> {
+    await this.requireWorkspaceAccess(this.db, workspaceId, userId);
+    const deleted = await this.db
+      .delete(recurringRules)
+      .where(and(eq(recurringRules.id, ruleId), eq(recurringRules.workspaceId, workspaceId)))
+      .returning({ id: recurringRules.id });
+    return deleted.length > 0;
+  }
+
+  async payRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string,
+    monthKey: string
+  ): Promise<PayRecurringRuleResult> {
+    assertMonthKey(monthKey, 'monthKey');
+    const { year, monthIndex } = monthRangeUtc(monthKey);
+
+    let entryId: string;
+    try {
+      entryId = await this.db.transaction(async (tx) => {
+        await this.requireWorkspaceAccess(tx, workspaceId, userId);
+        const [rule] = await tx
+          .select()
+          .from(recurringRules)
+          .where(and(eq(recurringRules.id, ruleId), eq(recurringRules.workspaceId, workspaceId)))
+          .limit(1)
+          .for('update');
+        if (!rule) throw new RepositoryError('NOT_FOUND', 'Recurring rule not found');
+        if (!rule.isActive) {
+          throw new RepositoryError('VALIDATION', 'Recurring rule is not active');
+        }
+        const account = await this.requireAccount(tx, rule.accountId, workspaceId, userId, {
+          write: true,
+        });
+        if (rule.categoryId) await this.requireCategory(tx, workspaceId, rule.categoryId);
+
+        const [alreadyPaid] = await tx
+          .select({ id: ledgerEntries.id })
+          .from(ledgerEntries)
+          .where(
+            and(
+              eq(ledgerEntries.recurringRuleId, rule.id),
+              eq(ledgerEntries.recurringMonth, monthKey),
+              ne(ledgerEntries.status, 'VOID')
+            )
+          )
+          .limit(1);
+        if (alreadyPaid) {
+          throw new RepositoryError(
+            'CONFLICT',
+            `Recurring rule "${rule.name}" is already paid for ${monthKey}`
+          );
+        }
+
+        const day = clampCycleDay(rule.dueDay, year, monthIndex);
+        const occurredAt = new Date(Date.UTC(year, monthIndex, day, 12, 0, 0));
+        const signedAmountCents = rule.kind === 'INCOME' ? rule.amountCents : -rule.amountCents;
+        const now = new Date();
+        const id = `led_${crypto.randomUUID().slice(0, 8)}`;
+        await tx.insert(ledgerEntries).values({
+          id,
+          workspaceId,
+          accountId: account.id,
+          type: rule.kind,
+          amountCents: signedAmountCents,
+          description: rule.name,
+          createdById: userId,
+          createdAt: now,
+          occurredAt,
+          categoryId: rule.categoryId,
+          status: 'CLEARED',
+          recurringRuleId: rule.id,
+          recurringMonth: monthKey,
+        });
+        await tx
+          .update(accounts)
+          .set({
+            currentBalanceCents: sql`${accounts.currentBalanceCents} + ${signedAmountCents}`,
+            updatedAt: now,
+          })
+          .where(eq(accounts.id, account.id));
+        if (rule.categoryId) {
+          await this.upsertPayeeRule(tx, workspaceId, rule.name, rule.categoryId);
+        }
+        return id;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new RepositoryError(
+          'CONFLICT',
+          `Recurring rule "${ruleId}" is already paid for ${monthKey}`
+        );
+      }
+      throw error;
+    }
+
+    const [entry] = await this.ledgerEntriesByIds([entryId], workspaceId);
+    if (!entry) throw new RepositoryError('NOT_FOUND', 'Posted recurring entry not found');
+    const rule = (await this.listRecurringRules(workspaceId, userId, monthKey)).find(
+      (candidate) => candidate.id === ruleId
+    );
+    if (!rule) throw new RepositoryError('NOT_FOUND', 'Recurring rule not found');
+    return { entry, rule };
+  }
+
+  // -------------------------------------------------------------------------
+  // Part 3 — Projection context & saved scenarios
+  // -------------------------------------------------------------------------
+
+  async getProjectionContext(workspaceId: string, userId: string): Promise<ProjectionContextDTO> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) {
+      return {
+        startingCashCents: 0,
+        recurringEarningsCents: 0,
+        recurringSpendingCents: 0,
+        scheduledInstallmentsByMonth: {},
+      };
+    }
+
+    const visibleAccounts = await this.listAccounts(workspaceId, userId);
+    const accountSummary = computeWorkspaceSummary(visibleAccounts);
+    const ruleRows = await this.db
+      .select({ kind: recurringRules.kind, amountCents: recurringRules.amountCents })
+      .from(recurringRules)
+      .where(
+        and(eq(recurringRules.workspaceId, workspaceId), eq(recurringRules.isActive, true))
+      );
+    let recurringEarningsCents = 0;
+    let recurringSpendingCents = 0;
+    for (const row of ruleRows) {
+      if (row.kind === 'INCOME') recurringEarningsCents += row.amountCents;
+      else recurringSpendingCents += row.amountCents;
+    }
+
+    const installmentRows = await this.db
+      .select({ occurredAt: ledgerEntries.occurredAt, amountCents: ledgerEntries.amountCents })
+      .from(ledgerEntries)
+      .where(
+        and(
+          eq(ledgerEntries.workspaceId, workspaceId),
+          eq(ledgerEntries.type, 'EXPENSE'),
+          ne(ledgerEntries.status, 'VOID'),
+          isNotNull(ledgerEntries.installmentPlanId)
+        )
+      );
+    const installmentsByMonth = new Map<string, number>();
+    for (const row of installmentRows) {
+      const key = row.occurredAt.toISOString().slice(0, 7);
+      installmentsByMonth.set(
+        key,
+        (installmentsByMonth.get(key) ?? 0) + Math.abs(row.amountCents)
+      );
+    }
+    const scheduledInstallmentsByMonth: Record<string, number> = {};
+    for (const key of [...installmentsByMonth.keys()].sort()) {
+      scheduledInstallmentsByMonth[key] = installmentsByMonth.get(key)!;
+    }
+
+    return {
+      startingCashCents: accountSummary.liquidCashCents - accountSummary.creditDebtCents,
+      recurringEarningsCents,
+      recurringSpendingCents,
+      scheduledInstallmentsByMonth,
+    };
+  }
+
+  private validateScenarioPatch(input: UpdateProjectionScenarioInput): void {
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (!name) throw new RepositoryError('VALIDATION', 'Scenario name is required');
+      if (name.length > 100) throw new RepositoryError('VALIDATION', 'Scenario name is too long');
+    }
+    if (input.syncAccounts !== undefined && typeof input.syncAccounts !== 'boolean') {
+      throw new RepositoryError('VALIDATION', 'syncAccounts must be a boolean');
+    }
+    try {
+      validateProjectionScenarioFields(input);
+    } catch (err) {
+      throw toValidationError(err);
+    }
+  }
+
+  async listProjectionScenarios(
+    workspaceId: string,
+    userId: string
+  ): Promise<ProjectionScenarioDTO[]> {
+    if (!(await this.hasWorkspaceAccess(workspaceId, userId))) return [];
+    const rows = await this.db
+      .select()
+      .from(projectionScenarios)
+      .where(eq(projectionScenarios.workspaceId, workspaceId))
+      .orderBy(
+        asc(projectionScenarios.createdAt),
+        asc(projectionScenarios.name),
+        asc(projectionScenarios.id)
+      );
+    return rows.map((row) => toProjectionScenarioDTO(row));
+  }
+
+  async createProjectionScenario(
+    workspaceId: string,
+    userId: string,
+    input: SaveProjectionScenarioInput
+  ): Promise<ProjectionScenarioDTO> {
+    await this.requireWorkspaceAccess(this.db, workspaceId, userId);
+    this.validateScenarioPatch(input);
+    const name = (input.name ?? '').trim();
+    if (!name) throw new RepositoryError('VALIDATION', 'Scenario name is required');
+
+    const [existing] = await this.db
+      .select()
+      .from(projectionScenarios)
+      .where(
+        and(eq(projectionScenarios.workspaceId, workspaceId), eq(projectionScenarios.name, name))
+      )
+      .limit(1);
+    if (existing) {
+      const updated = await this.updateProjectionScenario(existing.id, workspaceId, userId, input);
+      if (!updated) throw new RepositoryError('NOT_FOUND', 'Scenario not found');
+      return updated;
+    }
+
+    const now = new Date();
+    try {
+      const [row] = await this.db
+        .insert(projectionScenarios)
+        .values({
+          id: `scn_${crypto.randomUUID().slice(0, 8)}`,
+          workspaceId,
+          name,
+          syncAccounts: input.syncAccounts ?? true,
+          startingCashCents: input.startingCashCents ?? 0,
+          monthlyEarningsCents: input.monthlyEarningsCents ?? 0,
+          monthlySpendingCents: input.monthlySpendingCents ?? 0,
+          earningsDeltaCents: input.earningsDeltaCents ?? 0,
+          spendingDeltaCents: input.spendingDeltaCents ?? 0,
+          oneTimeShockCents: input.oneTimeShockCents ?? 0,
+          shockMonth: input.shockMonth ?? null,
+          monthOverridesJson: JSON.stringify(cloneOverrides(input.overrides)),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      return toProjectionScenarioDTO(row);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const [raced] = await this.db
+          .select()
+          .from(projectionScenarios)
+          .where(
+            and(
+              eq(projectionScenarios.workspaceId, workspaceId),
+              eq(projectionScenarios.name, name)
+            )
+          )
+          .limit(1);
+        if (raced) {
+          const updated = await this.updateProjectionScenario(
+            raced.id,
+            workspaceId,
+            userId,
+            input
+          );
+          if (updated) return updated;
+        }
+        throw new RepositoryError('CONFLICT', `A scenario named "${name}" already exists`);
+      }
+      throw error;
+    }
+  }
+
+  async updateProjectionScenario(
+    scenarioId: string,
+    workspaceId: string,
+    userId: string,
+    input: UpdateProjectionScenarioInput
+  ): Promise<ProjectionScenarioDTO | null> {
+    await this.requireWorkspaceAccess(this.db, workspaceId, userId);
+    this.validateScenarioPatch(input);
+    const patch: Partial<typeof projectionScenarios.$inferInsert> = {};
+    if (input.name !== undefined) patch.name = input.name.trim();
+    if (input.syncAccounts !== undefined) patch.syncAccounts = input.syncAccounts;
+    if (input.startingCashCents !== undefined) patch.startingCashCents = input.startingCashCents;
+    if (input.monthlyEarningsCents !== undefined) {
+      patch.monthlyEarningsCents = input.monthlyEarningsCents;
+    }
+    if (input.monthlySpendingCents !== undefined) {
+      patch.monthlySpendingCents = input.monthlySpendingCents;
+    }
+    if (input.earningsDeltaCents !== undefined) patch.earningsDeltaCents = input.earningsDeltaCents;
+    if (input.spendingDeltaCents !== undefined) patch.spendingDeltaCents = input.spendingDeltaCents;
+    if (input.oneTimeShockCents !== undefined) patch.oneTimeShockCents = input.oneTimeShockCents;
+    if (input.shockMonth !== undefined) patch.shockMonth = input.shockMonth;
+    if (input.overrides !== undefined) {
+      patch.monthOverridesJson = JSON.stringify(cloneOverrides(input.overrides));
+    }
+
+    try {
+      const [updated] = await this.db
+        .update(projectionScenarios)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(
+          and(
+            eq(projectionScenarios.id, scenarioId),
+            eq(projectionScenarios.workspaceId, workspaceId)
+          )
+        )
+        .returning();
+      if (!updated) return null;
+      return toProjectionScenarioDTO(updated);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new RepositoryError(
+          'CONFLICT',
+          `A scenario named "${input.name?.trim() ?? ''}" already exists`
+        );
+      }
+      throw error;
+    }
+  }
+
+  async deleteProjectionScenario(
+    scenarioId: string,
+    workspaceId: string,
+    userId: string
+  ): Promise<boolean> {
+    await this.requireWorkspaceAccess(this.db, workspaceId, userId);
+    const deleted = await this.db
+      .delete(projectionScenarios)
+      .where(
+        and(
+          eq(projectionScenarios.id, scenarioId),
+          eq(projectionScenarios.workspaceId, workspaceId)
+        )
+      )
+      .returning({ id: projectionScenarios.id });
+    return deleted.length > 0;
   }
 }

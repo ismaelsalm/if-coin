@@ -1,10 +1,12 @@
 import type { CategorySuggestion } from '../domain/categorizer.js';
 import type { ParsedStatementRow } from '../domain/importer/types.js';
+import type { MonthlyOverride } from '../domain/projection.js';
 import type {
   AccountType,
   CategoryKind,
   LedgerEntryStatus,
   LedgerEntryType,
+  RecurringRuleKind,
   WorkspaceRole,
 } from '../db/schema.js';
 
@@ -102,6 +104,8 @@ export interface LedgerEntryDTO {
   externalId: string | null;
   importHash: string | null;
   attachmentRef: string | null;
+  recurringRuleId: string | null;
+  recurringMonth: string | null;
 }
 
 export interface CategoryDTO {
@@ -318,6 +322,140 @@ export interface UpdateEnvelopeInput {
   balanceCents?: number;
 }
 
+// ---------------------------------------------------------------------------
+// Part 3 — Monthly budgets
+// ---------------------------------------------------------------------------
+
+export interface BudgetStatusDTO {
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string | null;
+  monthKey: string;
+  budgetId: string | null;
+  limitCents: number | null;
+  /** Positive magnitude of non-void EXPENSE entries for the category in the month. */
+  spentCents: number;
+  /** `limitCents - spentCents` when a budget exists; positive = leftover, negative = over. */
+  remainingCents: number | null;
+}
+
+export interface UpsertBudgetInput {
+  categoryId: string;
+  monthKey: string;
+  limitCents: number;
+}
+
+export interface CopyPreviousBudgetsInput {
+  monthKey: string;
+  /** When true, overwrites existing budgets in the target month. Defaults to false (only fills missing ones). */
+  overwrite?: boolean;
+}
+
+export interface CopyBudgetsResult {
+  monthKey: string;
+  sourceMonthKey: string;
+  copiedCount: number;
+}
+
+// ---------------------------------------------------------------------------
+// Part 3 — Recurring rules
+// ---------------------------------------------------------------------------
+
+export interface RecurringRuleDTO {
+  id: string;
+  workspaceId: string;
+  accountId: string;
+  accountName: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  name: string;
+  kind: RecurringRuleKind;
+  /** Positive magnitude; the sign is derived from `kind` when posting. */
+  amountCents: number;
+  dueDay: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringRuleWithStatusDTO extends RecurringRuleDTO {
+  monthKey: string;
+  /** Due date clamped to the last day of the month (`YYYY-MM-DD`). */
+  dueDate: string;
+  paid: boolean;
+  paidEntryId: string | null;
+}
+
+export interface CreateRecurringRuleInput {
+  accountId: string;
+  categoryId?: string | null;
+  name: string;
+  kind?: RecurringRuleKind;
+  amountCents: number;
+  dueDay: number;
+  isActive?: boolean;
+}
+
+export interface UpdateRecurringRuleInput {
+  accountId?: string;
+  categoryId?: string | null;
+  name?: string;
+  kind?: RecurringRuleKind;
+  amountCents?: number;
+  dueDay?: number;
+  isActive?: boolean;
+}
+
+export interface PayRecurringRuleResult {
+  entry: LedgerEntryDTO;
+  rule: RecurringRuleWithStatusDTO;
+}
+
+// ---------------------------------------------------------------------------
+// Part 3 — Projection context & saved scenarios
+// ---------------------------------------------------------------------------
+
+export interface ProjectionContextDTO {
+  startingCashCents: number;
+  recurringEarningsCents: number;
+  recurringSpendingCents: number;
+  scheduledInstallmentsByMonth: Record<string, number>;
+}
+
+export type MonthOverrides = Record<string, MonthlyOverride>;
+
+export interface ProjectionScenarioDTO {
+  id: string;
+  workspaceId: string;
+  name: string;
+  syncAccounts: boolean;
+  startingCashCents: number;
+  monthlyEarningsCents: number;
+  monthlySpendingCents: number;
+  earningsDeltaCents: number;
+  spendingDeltaCents: number;
+  oneTimeShockCents: number;
+  shockMonth: string | null;
+  overrides: MonthOverrides;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveProjectionScenarioInput {
+  name: string;
+  syncAccounts?: boolean;
+  startingCashCents?: number;
+  monthlyEarningsCents?: number;
+  monthlySpendingCents?: number;
+  earningsDeltaCents?: number;
+  spendingDeltaCents?: number;
+  oneTimeShockCents?: number;
+  shockMonth?: string | null;
+  overrides?: MonthOverrides;
+}
+
+export type UpdateProjectionScenarioInput = Partial<SaveProjectionScenarioInput>;
+
 export interface IfcoinRepository {
   getDefaultUser(): Promise<UserDTO>;
 
@@ -408,4 +546,56 @@ export interface IfcoinRepository {
     rows: readonly ParsedStatementRow[]
   ): Promise<ImportPreviewResult>;
   commitImport(userId: string, input: CommitImportInput): Promise<CommitImportResult>;
+
+  listBudgets(workspaceId: string, userId: string, monthKey: string): Promise<BudgetStatusDTO[]>;
+  upsertBudget(
+    workspaceId: string,
+    userId: string,
+    input: UpsertBudgetInput
+  ): Promise<BudgetStatusDTO>;
+  copyBudgetsFromPreviousMonth(
+    workspaceId: string,
+    userId: string,
+    input: CopyPreviousBudgetsInput
+  ): Promise<CopyBudgetsResult>;
+
+  listRecurringRules(
+    workspaceId: string,
+    userId: string,
+    monthKey?: string
+  ): Promise<RecurringRuleWithStatusDTO[]>;
+  createRecurringRule(
+    workspaceId: string,
+    userId: string,
+    input: CreateRecurringRuleInput
+  ): Promise<RecurringRuleDTO>;
+  updateRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string,
+    input: UpdateRecurringRuleInput
+  ): Promise<RecurringRuleDTO | null>;
+  deleteRecurringRule(ruleId: string, workspaceId: string, userId: string): Promise<boolean>;
+  payRecurringRule(
+    ruleId: string,
+    workspaceId: string,
+    userId: string,
+    monthKey: string
+  ): Promise<PayRecurringRuleResult>;
+
+  getProjectionContext(workspaceId: string, userId: string): Promise<ProjectionContextDTO>;
+
+  listProjectionScenarios(workspaceId: string, userId: string): Promise<ProjectionScenarioDTO[]>;
+  createProjectionScenario(
+    workspaceId: string,
+    userId: string,
+    input: SaveProjectionScenarioInput
+  ): Promise<ProjectionScenarioDTO>;
+  updateProjectionScenario(
+    scenarioId: string,
+    workspaceId: string,
+    userId: string,
+    input: UpdateProjectionScenarioInput
+  ): Promise<ProjectionScenarioDTO | null>;
+  deleteProjectionScenario(scenarioId: string, workspaceId: string, userId: string): Promise<boolean>;
 }

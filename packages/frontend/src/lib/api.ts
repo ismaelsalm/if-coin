@@ -1,3 +1,5 @@
+import type { MonthlyOverride } from './projection';
+
 export type AccountType = 'CHECKING' | 'CREDIT_CARD' | 'SAVINGS' | 'INVESTMENT' | 'CASH';
 export type CategoryKind = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type LedgerEntryStatus = 'CLEARED' | 'PENDING' | 'VOID';
@@ -85,6 +87,8 @@ export interface LedgerEntry {
   externalId: string | null;
   importHash: string | null;
   attachmentRef: string | null;
+  recurringRuleId: string | null;
+  recurringMonth: string | null;
 }
 
 export interface Category {
@@ -256,6 +260,108 @@ export interface ImportCommitResult {
   totalAmountCents: number;
   entries: LedgerEntry[];
 }
+
+// ---------------------------------------------------------------------------
+// Part 3 — Monthly budgets, recurring rules, projection & scenarios
+// ---------------------------------------------------------------------------
+
+export type RecurringRuleKind = 'EXPENSE' | 'INCOME';
+
+export interface BudgetStatus {
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string | null;
+  monthKey: string;
+  budgetId: string | null;
+  limitCents: number | null;
+  spentCents: number;
+  remainingCents: number | null;
+}
+
+export interface CopyBudgetsResult {
+  monthKey: string;
+  sourceMonthKey: string;
+  copiedCount: number;
+}
+
+export interface RecurringRule {
+  id: string;
+  workspaceId: string;
+  accountId: string;
+  accountName: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  name: string;
+  kind: RecurringRuleKind;
+  amountCents: number;
+  dueDay: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringRuleWithStatus extends RecurringRule {
+  monthKey: string;
+  dueDate: string;
+  paid: boolean;
+  paidEntryId: string | null;
+}
+
+export interface CreateRecurringRulePayload {
+  accountId: string;
+  categoryId?: string | null;
+  name: string;
+  kind?: RecurringRuleKind;
+  amountCents: number;
+  dueDay: number;
+  isActive?: boolean;
+}
+
+export type UpdateRecurringRulePayload = Partial<CreateRecurringRulePayload>;
+
+export interface PayRecurringRuleResult {
+  entry: LedgerEntry;
+  rule: RecurringRuleWithStatus;
+}
+
+export interface ProjectionContext {
+  startingCashCents: number;
+  recurringEarningsCents: number;
+  recurringSpendingCents: number;
+  scheduledInstallmentsByMonth: Record<string, number>;
+}
+
+export interface ProjectionScenario {
+  id: string;
+  workspaceId: string;
+  name: string;
+  syncAccounts: boolean;
+  startingCashCents: number;
+  monthlyEarningsCents: number;
+  monthlySpendingCents: number;
+  earningsDeltaCents: number;
+  spendingDeltaCents: number;
+  oneTimeShockCents: number;
+  shockMonth: string | null;
+  overrides: Record<string, MonthlyOverride>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveProjectionScenarioPayload {
+  name: string;
+  syncAccounts?: boolean;
+  startingCashCents?: number;
+  monthlyEarningsCents?: number;
+  monthlySpendingCents?: number;
+  earningsDeltaCents?: number;
+  spendingDeltaCents?: number;
+  oneTimeShockCents?: number;
+  shockMonth?: string | null;
+  overrides?: Record<string, MonthlyOverride>;
+}
+
+export type UpdateProjectionScenarioPayload = Partial<SaveProjectionScenarioPayload>;
 
 async function request<T>(url: string, options: RequestInit = {}, workspaceId?: string): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -476,6 +582,103 @@ export const api = {
     request<ImportCommitResult>(
       '/api/v1/imports/commit',
       { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  listBudgets: (workspaceId: string, month: string) =>
+    request<BudgetStatus[]>(
+      `/api/v1/budgets?month=${encodeURIComponent(month)}`,
+      {},
+      workspaceId
+    ),
+
+  upsertBudget: (
+    workspaceId: string,
+    payload: { categoryId: string; monthKey: string; limitCents: number }
+  ) =>
+    request<BudgetStatus>(
+      '/api/v1/budgets',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  copyBudgetsPreviousMonth: (
+    workspaceId: string,
+    payload: { monthKey: string; overwrite?: boolean }
+  ) =>
+    request<CopyBudgetsResult>(
+      '/api/v1/budgets/copy-previous',
+      { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  listRecurringRules: (workspaceId: string, month: string) =>
+    request<RecurringRuleWithStatus[]>(
+      `/api/v1/recurring?month=${encodeURIComponent(month)}`,
+      {},
+      workspaceId
+    ),
+
+  createRecurringRule: (workspaceId: string, payload: CreateRecurringRulePayload) =>
+    request<RecurringRule>(
+      '/api/v1/recurring',
+      { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  updateRecurringRule: (
+    workspaceId: string,
+    ruleId: string,
+    payload: UpdateRecurringRulePayload
+  ) =>
+    request<RecurringRule>(
+      `/api/v1/recurring/${encodeURIComponent(ruleId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  deleteRecurringRule: (workspaceId: string, ruleId: string) =>
+    request<void>(
+      `/api/v1/recurring/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
+      workspaceId
+    ),
+
+  payRecurringRule: (workspaceId: string, ruleId: string, monthKey: string) =>
+    request<PayRecurringRuleResult>(
+      `/api/v1/recurring/${encodeURIComponent(ruleId)}/pay`,
+      { method: 'POST', body: JSON.stringify({ monthKey }) },
+      workspaceId
+    ),
+
+  getProjectionContext: (workspaceId: string) =>
+    request<ProjectionContext>('/api/v1/projection/context', {}, workspaceId),
+
+  listProjectionScenarios: (workspaceId: string) =>
+    request<ProjectionScenario[]>('/api/v1/projection/scenarios', {}, workspaceId),
+
+  createProjectionScenario: (workspaceId: string, payload: SaveProjectionScenarioPayload) =>
+    request<ProjectionScenario>(
+      '/api/v1/projection/scenarios',
+      { method: 'POST', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  updateProjectionScenario: (
+    workspaceId: string,
+    scenarioId: string,
+    payload: UpdateProjectionScenarioPayload
+  ) =>
+    request<ProjectionScenario>(
+      `/api/v1/projection/scenarios/${encodeURIComponent(scenarioId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      workspaceId
+    ),
+
+  deleteProjectionScenario: (workspaceId: string, scenarioId: string) =>
+    request<void>(
+      `/api/v1/projection/scenarios/${encodeURIComponent(scenarioId)}`,
+      { method: 'DELETE' },
       workspaceId
     ),
 };

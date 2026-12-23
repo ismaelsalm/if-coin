@@ -1,0 +1,2 @@
+DROP INDEX "ledger_entries_recurring_rule_month_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "ledger_entries_recurring_rule_month_idx" ON "ledger_entries" USING btree ("recurring_rule_id","recurring_month") WHERE "ledger_entries"."recurring_rule_id" is not null and "ledger_entries"."status" <> 'VOID';

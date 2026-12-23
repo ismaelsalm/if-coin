@@ -194,8 +194,14 @@ onUnmounted(() => {
       <div class="flex flex-col">
         <!-- Brand -->
         <div
-          class="h-14 px-gutter-lg flex items-center border-b border-light-outline-variant dark:border-dark-outline-variant"
+          class="h-14 px-gutter-lg flex items-center gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant"
         >
+          <img
+            src="/favicon.svg"
+            alt=""
+            aria-hidden="true"
+            class="w-7 h-7 shrink-0"
+          />
           <span
             class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight"
           >
@@ -219,7 +225,10 @@ onUnmounted(() => {
               <span
                 class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate"
               >
-                {{ store.activeWorkspace?.name ?? 'Carregando...' }}
+                {{
+                  store.activeWorkspace?.name ??
+                  (store.loading ? 'Carregando...' : 'Nenhum espaço')
+                }}
               </span>
               <span
                 class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
@@ -227,7 +236,9 @@ onUnmounted(() => {
                 {{
                   store.activeWorkspace
                     ? workspaceTypeLabel(store.activeWorkspace.isShared, store.activeWorkspace.name)
-                    : '...'
+                    : store.loading
+                      ? '...'
+                      : 'Crie um em Configurações'
                 }}
               </span>
             </div>
@@ -270,6 +281,14 @@ onUnmounted(() => {
                 class="w-4 h-4 text-light-primary dark:text-dark-primary"
               />
             </button>
+            <RouterLink
+              v-if="!store.loading && store.workspaces.length === 0"
+              to="/settings"
+              class="block px-gutter-sm py-gutter-sm rounded-sm font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              @click="dropdownOpen = false"
+            >
+              Criar meu primeiro espaço
+            </RouterLink>
           </div>
         </div>
 

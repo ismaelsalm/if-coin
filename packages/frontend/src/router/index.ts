@@ -5,6 +5,7 @@ import EnvelopesView from '@/views/EnvelopesView.vue';
 import SettingsView from '@/views/SettingsView.vue';
 import LedgerView from '@/views/LedgerView.vue';
 import PlaceholderView from '@/views/PlaceholderView.vue';
+import ProjectionView from '@/views/ProjectionView.vue';
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -14,16 +15,7 @@ export const router = createRouter({
     { path: '/envelopes', component: EnvelopesView },
     { path: '/settings', component: SettingsView },
     { path: '/ledger', component: LedgerView },
-    {
-      path: '/projection',
-      component: PlaceholderView,
-      props: {
-        title: 'Simulador de Projeção e Autonomia',
-        milestone: 'Marco 3',
-        description:
-          'Relatório editável mês a mês com cálculo de meses até o vermelho, simulações "+R$ 400/mês" e choques de gasto único.',
-      },
-    },
+    { path: '/projection', component: ProjectionView },
     {
       path: '/inventory',
       component: PlaceholderView,

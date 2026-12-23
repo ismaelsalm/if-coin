@@ -38,6 +38,9 @@ export type LedgerEntryStatus = (typeof LEDGER_ENTRY_STATUSES)[number];
 export const CATEGORY_KINDS = ['EXPENSE', 'INCOME', 'TRANSFER'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 
+export const RECURRING_RULE_KINDS = ['EXPENSE', 'INCOME'] as const;
+export type RecurringRuleKind = (typeof RECURRING_RULE_KINDS)[number];
+
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
   email: text('email').notNull().unique(),
@@ -165,6 +168,71 @@ export const payeeRules = pgTable(
   ]
 );
 
+export const monthlyBudgets = pgTable(
+  'monthly_budgets',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    monthKey: text('month_key').notNull(),
+    limitCents: bigint('limit_cents', { mode: 'number' }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('monthly_budgets_ws_category_month_idx').on(
+      table.workspaceId,
+      table.categoryId,
+      table.monthKey
+    ),
+  ]
+);
+
+export const recurringRules = pgTable('recurring_rules', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  accountId: text('account_id')
+    .notNull()
+    .references(() => accounts.id, { onDelete: 'cascade' }),
+  categoryId: text('category_id').references(() => categories.id, { onDelete: 'set null' }),
+  name: text('name').notNull(),
+  kind: text('kind').$type<RecurringRuleKind>().notNull().default('EXPENSE'),
+  amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+  dueDay: integer('due_day').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const projectionScenarios = pgTable(
+  'projection_scenarios',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    syncAccounts: boolean('sync_accounts').notNull().default(true),
+    startingCashCents: bigint('starting_cash_cents', { mode: 'number' }).notNull().default(0),
+    monthlyEarningsCents: bigint('monthly_earnings_cents', { mode: 'number' }).notNull().default(0),
+    monthlySpendingCents: bigint('monthly_spending_cents', { mode: 'number' }).notNull().default(0),
+    earningsDeltaCents: bigint('earnings_delta_cents', { mode: 'number' }).notNull().default(0),
+    spendingDeltaCents: bigint('spending_delta_cents', { mode: 'number' }).notNull().default(0),
+    oneTimeShockCents: bigint('one_time_shock_cents', { mode: 'number' }).notNull().default(0),
+    shockMonth: text('shock_month'),
+    monthOverridesJson: text('month_overrides_json').notNull().default('{}'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('projection_scenarios_ws_name_idx').on(table.workspaceId, table.name)]
+);
+
 export const installmentPlans = pgTable('installment_plans', {
   id: text('id').primaryKey(),
   workspaceId: text('workspace_id')
@@ -213,10 +281,17 @@ export const ledgerEntries = pgTable(
     externalId: text('external_id'),
     importHash: text('import_hash'),
     attachmentRef: text('attachment_ref'),
+    recurringRuleId: text('recurring_rule_id').references(() => recurringRules.id, {
+      onDelete: 'set null',
+    }),
+    recurringMonth: text('recurring_month'),
   },
   (table) => [
     uniqueIndex('ledger_entries_account_import_hash_idx')
       .on(table.accountId, table.importHash)
       .where(sql`${table.importHash} is not null`),
+    uniqueIndex('ledger_entries_recurring_rule_month_idx')
+      .on(table.recurringRuleId, table.recurringMonth)
+      .where(sql`${table.recurringRuleId} is not null and ${table.status} <> 'VOID'`),
   ]
 );

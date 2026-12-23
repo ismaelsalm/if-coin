@@ -1,8 +1,34 @@
 import crypto from 'node:crypto';
+import { and, asc, eq } from 'drizzle-orm';
 import { DEFAULT_CATEGORIES } from './default-categories.js';
 import { createDb } from './index.js';
-import { categories, workspaces } from './schema.js';
+import {
+  accounts,
+  categories,
+  projectionScenarios,
+  recurringRules,
+  workspaces,
+} from './schema.js';
 import { DrizzleIfcoinRepository } from '../repositories/drizzle-repo.js';
+
+const DEMO_RECURRING_RULES = [
+  { name: 'Salário', kind: 'INCOME', amountCents: 500000, dueDay: 5, categoryName: 'Renda' },
+  { name: 'Aluguel', kind: 'EXPENSE', amountCents: 180000, dueDay: 10, categoryName: 'Moradia' },
+  {
+    name: 'Internet Fibra',
+    kind: 'EXPENSE',
+    amountCents: 12990,
+    dueDay: 15,
+    categoryName: 'Moradia',
+  },
+  {
+    name: 'Assinaturas de Streaming',
+    kind: 'EXPENSE',
+    amountCents: 5590,
+    dueDay: 20,
+    categoryName: 'Lazer',
+  },
+] as const;
 
 async function seedDefaultCategories(db: ReturnType<typeof createDb>['db']) {
   const allWorkspaces = await db.select({ id: workspaces.id }).from(workspaces);
@@ -26,6 +52,71 @@ async function seedDefaultCategories(db: ReturnType<typeof createDb>['db']) {
   }
 }
 
+/**
+ * Seeds Part 3 demo data (recurring rules + baseline scenario) for the Personal workspace.
+ * Idempotent: existing rules/scenarios with the same name are left untouched.
+ */
+async function seedPart3Demo(db: ReturnType<typeof createDb>['db']) {
+  const [personal] = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.name, 'Minhas Finanças'))
+    .limit(1);
+  if (!personal) return;
+
+  const [checking] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(and(eq(accounts.workspaceId, personal.id), eq(accounts.type, 'CHECKING')))
+    .orderBy(asc(accounts.createdAt))
+    .limit(1);
+
+  if (checking) {
+    const categoryRows = await db
+      .select({ id: categories.id, name: categories.name })
+      .from(categories)
+      .where(eq(categories.workspaceId, personal.id));
+    const categoryByName = new Map(categoryRows.map((row) => [row.name, row.id]));
+    const existingRules = await db
+      .select({ name: recurringRules.name })
+      .from(recurringRules)
+      .where(eq(recurringRules.workspaceId, personal.id));
+    const existingRuleNames = new Set(existingRules.map((row) => row.name));
+
+    for (const rule of DEMO_RECURRING_RULES) {
+      if (existingRuleNames.has(rule.name)) continue;
+      await db.insert(recurringRules).values({
+        id: `rec_${crypto.randomUUID().slice(0, 8)}`,
+        workspaceId: personal.id,
+        accountId: checking.id,
+        categoryId: categoryByName.get(rule.categoryName) ?? null,
+        name: rule.name,
+        kind: rule.kind,
+        amountCents: rule.amountCents,
+        dueDay: rule.dueDay,
+        isActive: true,
+      });
+    }
+  }
+
+  const [baseline] = await db
+    .select({ id: projectionScenarios.id })
+    .from(projectionScenarios)
+    .where(
+      and(eq(projectionScenarios.workspaceId, personal.id), eq(projectionScenarios.name, 'Cenário Base'))
+    )
+    .limit(1);
+
+  if (!baseline) {
+    await db.insert(projectionScenarios).values({
+      id: `scn_${crypto.randomUUID().slice(0, 8)}`,
+      workspaceId: personal.id,
+      name: 'Cenário Base',
+      syncAccounts: true,
+    });
+  }
+}
+
 async function seed() {
   const databaseUrl =
     process.env.DATABASE_URL ?? 'postgresql://ifcoin:ifcoin_dev_password@localhost:5432/ifcoin';
@@ -39,6 +130,7 @@ async function seed() {
     if (existing.length > 0) {
       console.log('Core data already seeded; checking default categories.');
       await seedDefaultCategories(db);
+      await seedPart3Demo(db);
       console.log('Seed completed for if-coin.');
       return;
     }
@@ -112,6 +204,7 @@ async function seed() {
     });
 
     await seedDefaultCategories(db);
+    await seedPart3Demo(db);
     console.log('Seed completed for if-coin.');
   } finally {
     await pool.end();

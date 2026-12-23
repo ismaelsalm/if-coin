@@ -4,11 +4,13 @@ import {
   api,
   type Account,
   type AccountType,
+  type BudgetStatus,
   type Category,
   type CategoryKind,
   type CategorySuggestion,
   type CreateLedgerPayload,
   type CreateLedgerResult,
+  type CreateRecurringRulePayload,
   type Envelope,
   type ImportCommitResult,
   type ImportCommitRow,
@@ -17,9 +19,15 @@ import {
   type LedgerEntry,
   type LedgerQueryFilters,
   type LedgerTotals,
+  type ProjectionContext,
+  type ProjectionScenario,
+  type RecurringRule,
+  type RecurringRuleWithStatus,
+  type SaveProjectionScenarioPayload,
   type TransferPayload,
   type TransferResult,
   type UpdateLedgerPayload,
+  type UpdateRecurringRulePayload,
   type Workspace,
   type WorkspaceSummary,
 } from '@/lib/api';
@@ -41,6 +49,20 @@ function emptyLedgerFilters(): LedgerViewFilters {
 
 function emptyLedgerTotals(): LedgerTotals {
   return { incomeCents: 0, expenseCents: 0, netCents: 0 };
+}
+
+function localMonthKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function emptyProjectionContext(): ProjectionContext {
+  return {
+    startingCashCents: 0,
+    recurringEarningsCents: 0,
+    recurringSpendingCents: 0,
+    scheduledInstallmentsByMonth: {},
+  };
 }
 
 function toLedgerQuery(filters: LedgerViewFilters): LedgerQueryFilters {
@@ -70,6 +92,12 @@ export const useFinanceStore = defineStore('finance', () => {
   const ledgerTotals = ref<LedgerTotals>(emptyLedgerTotals());
   const ledgerFilters = ref<LedgerViewFilters>(emptyLedgerFilters());
   const importPreview = ref<ImportPreviewResult | null>(null);
+  const budgetMonth = ref<string>(localMonthKey());
+  const budgets = ref<BudgetStatus[]>([]);
+  const recurringMonth = ref<string>(localMonthKey());
+  const recurringRules = ref<RecurringRuleWithStatus[]>([]);
+  const projectionContext = ref<ProjectionContext>(emptyProjectionContext());
+  const projectionScenarios = ref<ProjectionScenario[]>([]);
   const loading = ref(false);
   const error = ref<string | null>(null);
   const darkMode = ref(localStorage.getItem(THEME_STORAGE_KEY) === 'true');
@@ -95,12 +123,17 @@ export const useFinanceStore = defineStore('finance', () => {
     loading.value = true;
     error.value = null;
     try {
-      const [accRes, envRes, categoryRes, ledRes] = await Promise.all([
-        api.listAccounts(wsId),
-        api.listEnvelopes(wsId),
-        api.listCategories(wsId),
-        api.queryLedger(wsId, toLedgerQuery(ledgerFilters.value)),
-      ]);
+      const [accRes, envRes, categoryRes, ledRes, budgetRes, recurringRes, contextRes, scenarioRes] =
+        await Promise.all([
+          api.listAccounts(wsId),
+          api.listEnvelopes(wsId),
+          api.listCategories(wsId),
+          api.queryLedger(wsId, toLedgerQuery(ledgerFilters.value)),
+          api.listBudgets(wsId, budgetMonth.value),
+          api.listRecurringRules(wsId, recurringMonth.value),
+          api.getProjectionContext(wsId),
+          api.listProjectionScenarios(wsId),
+        ]);
       accounts.value = accRes.accounts;
       summary.value = accRes.summary;
       envelopes.value = envRes;
@@ -108,6 +141,10 @@ export const useFinanceStore = defineStore('finance', () => {
       ledgerEntries.value = ledRes.entries;
       installmentGroups.value = ledRes.installmentGroups;
       ledgerTotals.value = ledRes.totals;
+      budgets.value = budgetRes;
+      recurringRules.value = recurringRes;
+      projectionContext.value = contextRes;
+      projectionScenarios.value = scenarioRes;
     } catch (err) {
       error.value = (err as Error).message;
     } finally {
@@ -251,6 +288,131 @@ export const useFinanceStore = defineStore('finance', () => {
     }
   }
 
+  async function refreshBudgets() {
+    const wsId = activeWorkspace.value?.id;
+    if (!wsId) {
+      budgets.value = [];
+      return;
+    }
+    error.value = null;
+    try {
+      budgets.value = await api.listBudgets(wsId, budgetMonth.value);
+    } catch (err) {
+      error.value = (err as Error).message;
+      throw err;
+    }
+  }
+
+  async function refreshRecurring() {
+    const wsId = activeWorkspace.value?.id;
+    if (!wsId) {
+      recurringRules.value = [];
+      return;
+    }
+    error.value = null;
+    try {
+      recurringRules.value = await api.listRecurringRules(wsId, recurringMonth.value);
+    } catch (err) {
+      error.value = (err as Error).message;
+      throw err;
+    }
+  }
+
+  async function refreshProjectionData() {
+    const wsId = activeWorkspace.value?.id;
+    if (!wsId) {
+      projectionContext.value = emptyProjectionContext();
+      projectionScenarios.value = [];
+      return;
+    }
+    error.value = null;
+    try {
+      const [contextRes, scenarioRes] = await Promise.all([
+        api.getProjectionContext(wsId),
+        api.listProjectionScenarios(wsId),
+      ]);
+      projectionContext.value = contextRes;
+      projectionScenarios.value = scenarioRes;
+    } catch (err) {
+      error.value = (err as Error).message;
+      throw err;
+    }
+  }
+
+  async function setBudgetMonth(month: string) {
+    if (budgetMonth.value === month) return;
+    budgetMonth.value = month;
+    await refreshBudgets();
+  }
+
+  async function setRecurringMonth(month: string) {
+    if (recurringMonth.value === month) return;
+    recurringMonth.value = month;
+    await refreshRecurring();
+  }
+
+  async function upsertBudget(payload: {
+    categoryId: string;
+    monthKey: string;
+    limitCents: number;
+  }) {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    budgetMonth.value = payload.monthKey;
+    return runMutation(() => api.upsertBudget(activeWorkspace.value!.id, payload));
+  }
+
+  async function copyBudgetsFromPrevious(monthKey: string, overwrite = false) {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    budgetMonth.value = monthKey;
+    return runMutation(() =>
+      api.copyBudgetsPreviousMonth(activeWorkspace.value!.id, { monthKey, overwrite })
+    );
+  }
+
+  async function createRecurringRule(payload: CreateRecurringRulePayload): Promise<RecurringRule> {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    return runMutation(() => api.createRecurringRule(activeWorkspace.value!.id, payload));
+  }
+
+  async function updateRecurringRule(
+    ruleId: string,
+    payload: UpdateRecurringRulePayload
+  ): Promise<RecurringRule> {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    return runMutation(() => api.updateRecurringRule(activeWorkspace.value!.id, ruleId, payload));
+  }
+
+  async function deleteRecurringRule(ruleId: string) {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    return runMutation(() => api.deleteRecurringRule(activeWorkspace.value!.id, ruleId));
+  }
+
+  async function payRecurringRule(ruleId: string, monthKey: string) {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    recurringMonth.value = monthKey;
+    return runMutation(() => api.payRecurringRule(activeWorkspace.value!.id, ruleId, monthKey));
+  }
+
+  async function saveProjectionScenario(
+    scenarioId: string | null,
+    payload: SaveProjectionScenarioPayload
+  ): Promise<ProjectionScenario> {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    const wsId = activeWorkspace.value.id;
+    return runMutation(() =>
+      scenarioId
+        ? api.updateProjectionScenario(wsId, scenarioId, payload)
+        : api.createProjectionScenario(wsId, payload)
+    );
+  }
+
+  async function deleteProjectionScenario(scenarioId: string) {
+    if (!activeWorkspace.value) throw new Error('No active workspace');
+    return runMutation(() =>
+      api.deleteProjectionScenario(activeWorkspace.value!.id, scenarioId)
+    );
+  }
+
   async function setLedgerFilters(patch: Partial<LedgerViewFilters>) {
     ledgerFilters.value = { ...ledgerFilters.value, ...patch };
     await refreshLedger();
@@ -353,6 +515,12 @@ export const useFinanceStore = defineStore('finance', () => {
     ledgerTotals,
     ledgerFilters,
     importPreview,
+    budgetMonth,
+    budgets,
+    recurringMonth,
+    recurringRules,
+    projectionContext,
+    projectionScenarios,
     loading,
     error,
     darkMode,
@@ -369,6 +537,19 @@ export const useFinanceStore = defineStore('finance', () => {
     createEnvelope,
     updateEnvelope,
     refreshLedger,
+    refreshBudgets,
+    refreshRecurring,
+    refreshProjectionData,
+    setBudgetMonth,
+    setRecurringMonth,
+    upsertBudget,
+    copyBudgetsFromPrevious,
+    createRecurringRule,
+    updateRecurringRule,
+    deleteRecurringRule,
+    payRecurringRule,
+    saveProjectionScenario,
+    deleteProjectionScenario,
     setLedgerFilters,
     resetLedgerFilters,
     createCategory,
