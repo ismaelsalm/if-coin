@@ -8,7 +8,7 @@
 ---
 
 ### Task T3.1 — Database Schema & Migration
-- [ ] **Goal:** Add `monthly_budgets`, `recurring_rules`, `projection_scenarios`, and link `recurring_rule_id` / `recurring_month` on `ledger_entries`.
+- [x] **Goal:** Add `monthly_budgets`, `recurring_rules`, `projection_scenarios`, and link `recurring_rule_id` / `recurring_month` on `ledger_entries`.
 - **Files to edit:**
   - `packages/backend/src/db/schema.ts`
   - `packages/backend/src/db/seed.ts` (seed sample recurring rules & baseline projection scenario for Personal workspace)
@@ -21,7 +21,7 @@
 ---
 
 ### Task T3.2 — Pure Projection & Runway Engine
-- [ ] **Goal:** Implement deterministic integer-cents runway simulator with unit tests.
+- [x] **Goal:** Implement deterministic integer-cents runway simulator with unit tests.
 - **Files to create:**
   - `packages/backend/src/domain/projection.ts`
   - `packages/backend/tests/part3-projection.test.ts`
@@ -33,7 +33,7 @@
 ---
 
 ### Task T3.3 — Repository Layer (`Drizzle` + `Memory`)
-- [ ] **Goal:** Implement Budgets, Recurring Rules (including atomic `payRecurringRule`), Projection Context (aggregating future installments by `YYYY-MM`), and Scenarios CRUD in both repositories.
+- [x] **Goal:** Implement Budgets, Recurring Rules (including atomic `payRecurringRule`), Projection Context (aggregating future installments by `YYYY-MM`), and Scenarios CRUD in both repositories.
 - **Files to edit:**
   - `packages/backend/src/repositories/types.ts`
   - `packages/backend/src/repositories/drizzle-repo.ts`
@@ -43,7 +43,7 @@
 ---
 
 ### Task T3.4 — REST API Routes & Integration Tests
-- [ ] **Goal:** Expose all Part 3 endpoints with Zod validation and `fastify.inject()` tests.
+- [x] **Goal:** Expose all Part 3 endpoints with Zod validation and `fastify.inject()` tests.
 - **Files to edit/create:**
   - `packages/backend/src/routes/api.ts`
   - `packages/backend/tests/api-part3.test.ts`
@@ -55,7 +55,7 @@
 ---
 
 ### Task T3.5 — Frontend API, Store & Client Projection Helper
-- [ ] **Goal:** Add Part 3 API calls, Pinia state/actions, and `<1ms` reactive client projection runner.
+- [x] **Goal:** Add Part 3 API calls, Pinia state/actions, and `<1ms` reactive client projection runner.
 - **Files to create/edit:**
   - `packages/frontend/src/lib/projection.ts`
   - `packages/frontend/src/lib/api.ts`
@@ -65,7 +65,7 @@
 ---
 
 ### Task T3.6 — Budgets, Recurring Bills & Envelopes Hub
-- [ ] **Goal:** Upgrade `EnvelopesView.vue` into a clean tabbed/sectioned planning view covering **Orçamentos Mensais**, **Contas Recorrentes**, and **Envelopes Virtuais**.
+- [x] **Goal:** Upgrade `EnvelopesView.vue` into a clean tabbed/sectioned planning view covering **Orçamentos Mensais**, **Contas Recorrentes**, and **Envelopes Virtuais**.
 - **Files to edit:**
   - `packages/frontend/src/views/EnvelopesView.vue`
 - **Instructions:**
@@ -77,7 +77,7 @@
 ---
 
 ### Task T3.7 — Projection & Runway Simulator View + Final Gate
-- [ ] **Goal:** Build `ProjectionView.vue` faithfully matching [`design/screens/projection_runway_simulator.html`](file:///c:/Projetos/me-accountant/design/screens/projection_runway_simulator.html) and wire `/projection`.
+- [x] **Goal:** Build `ProjectionView.vue` faithfully matching [`design/screens/projection_runway_simulator.html`](file:///c:/Projetos/me-accountant/design/screens/projection_runway_simulator.html) and wire `/projection`.
 - **Files to create/edit:**
   - `packages/frontend/src/views/ProjectionView.vue`
   - `packages/frontend/src/router/index.ts`
